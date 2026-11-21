@@ -23,7 +23,7 @@ User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free 
 - [ ] T4c FAQ document + knowledge base (RAG) for company questions
 - [x] T5 End-of-call report → Calls table. Workflow `[A5] Vapi End-of-Call Report` id `GiWtYzvoP79M2upQ` (POST `abc/vapi-events`, published), data table `Calls` id `2f6MOpfY1rJWV7D0`. Assistant Server URL set, Server Messages = end-of-call-report only. Tested with 2 real web calls
 - [x] T6 Lead score from Ava structured output. Vapi structured output `lead_qualification` attached to Ava (v8); `[A5]` workflow reads `message.artifact.structuredOutputs[*].result` and writes `score` (Hot/Warm/Cold), `score_reason`, `structured_json` to Calls. Hot/Warm/Cold verified with simulated payloads (rows `test-score-*` in Calls, safe to delete). Still to confirm with one real web call that Vapi's real payload has the same shape
-- [ ] T7 Outside-DFW ZIP → no AI call
+- [x] T7 Outside-DFW ZIP → no AI call. `[A4] Lead Capture` now sets `in_dfw` (ZIP prefixes 750-753, 760-762); non-DFW or missing ZIP → status "Out of area - no AI call" and goes to the No Call branch even with consent. Tested: 78701 → out of area, 75040 → ready for AI call (test rows `t7-test` in Leads, is_test=true). Note: Ava's phone flow still checks DFW only through her prompt
 - [ ] T8 Emergency transfer
 - [ ] T9 Free Vapi number → Ava inbound
 - [ ] T10 Gmail + Google Calendar credentials in n8n
