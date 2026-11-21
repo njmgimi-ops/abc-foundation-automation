@@ -22,7 +22,7 @@ User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free 
 - [x] T4b `lookup_customer` tool: n8n branch in `[TOOLS] Vapi Tools Router` (published; reads Leads + Appointments by caller phone). Vapi tool id `f4e28b7d-f5a7-47b4-92ea-c5d220df0841` attached to Ava, prompt step 0 added, published as v7. Not yet tested with a real phone call (web calls have no number; test after T9)
 - [ ] T4c FAQ document + knowledge base (RAG) for company questions
 - [x] T5 End-of-call report → Calls table. Workflow `[A5] Vapi End-of-Call Report` id `GiWtYzvoP79M2upQ` (POST `abc/vapi-events`, published), data table `Calls` id `2f6MOpfY1rJWV7D0`. Assistant Server URL set, Server Messages = end-of-call-report only. Tested with 2 real web calls
-- [ ] T6 Lead score from Ava structured output
+- [x] T6 Lead score from Ava structured output. Vapi structured output `lead_qualification` attached to Ava (v8); `[A5]` workflow reads `message.artifact.structuredOutputs[*].result` and writes `score` (Hot/Warm/Cold), `score_reason`, `structured_json` to Calls. Hot/Warm/Cold verified with simulated payloads (rows `test-score-*` in Calls, safe to delete). Still to confirm with one real web call that Vapi's real payload has the same shape
 - [ ] T7 Outside-DFW ZIP → no AI call
 - [ ] T8 Emergency transfer
 - [ ] T9 Free Vapi number → Ava inbound
