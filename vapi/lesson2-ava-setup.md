@@ -41,6 +41,17 @@ Vapi Dashboard → **Tools** → **Create Tool** → **Function**
 ```
 - **Server URL:** `https://hamasoj.app.n8n.cloud/webhook/abc/vapi-tools`
 
+## 2b. Tool: `lookup_customer` (T4b)
+- **Tool Name:** `lookup_customer`
+- **Description:** `Look up the caller by their phone number at the start of the call. Returns their name and any upcoming inspection, or says they are a new caller.`
+- **Parameters (JSON):**
+```json
+{ "type": "object", "properties": {} }
+```
+- **Server URL:** `https://hamasoj.app.n8n.cloud/webhook/abc/vapi-tools`
+- The caller's number comes from the call itself (n8n reads `call.customer.number`). Web calls have no number, so Ava treats them as new callers.
+- **Prompt line to add under Steps (before step 1):** `0. At the start of the call, call lookup_customer once. If it says returning customer, greet them by name and do not re-ask details you already have. If new caller, continue with step 1.`
+
 ---
 
 ## 3. Assistant: "Ava – ABC Booking"

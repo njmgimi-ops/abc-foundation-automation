@@ -19,7 +19,7 @@ User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free 
 - [x] T2 Form → n8n → Leads table
 - [x] T3 n8n tools for Ava (availability + booking)
 - [x] T4 Vapi assistant "Ava – ABC Booking" (id `d3eb4d51-cdcd-4e4f-9442-0af065491385`, v2, GPT-4o-mini + Shimmer) + tools check_availability, book_inspection, end_after_booking_or_decline. check_availability tested OK (exec #12); booking row in Appointments to be confirmed
-- [ ] T4b `lookup_customer` tool (find caller by phone in Leads/Appointments)
+- [x] T4b `lookup_customer` tool: n8n branch in `[TOOLS] Vapi Tools Router` (published; reads Leads + Appointments by caller phone). Vapi tool id `f4e28b7d-f5a7-47b4-92ea-c5d220df0841` attached to Ava, prompt step 0 added, published as v7. Not yet tested with a real phone call (web calls have no number; test after T9)
 - [ ] T4c FAQ document + knowledge base (RAG) for company questions
 - [x] T5 End-of-call report → Calls table. Workflow `[A5] Vapi End-of-Call Report` id `GiWtYzvoP79M2upQ` (POST `abc/vapi-events`, published), data table `Calls` id `2f6MOpfY1rJWV7D0`. Assistant Server URL set, Server Messages = end-of-call-report only. Tested with 2 real web calls
 - [ ] T6 Lead score from Ava structured output
