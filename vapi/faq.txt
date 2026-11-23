@@ -52,7 +52,7 @@ Practice project: company is fictional. Facts below match the website (`website/
 
 ## Emergencies
 - Gas smell, sparking or exposed wires, or a wall or ceiling actively moving: leave the house and call 911.
-- Water flooding through the slab or a crack widening fast: tell the caller the office will follow up right away and take their name and number.
+- Water flooding through the slab or a crack widening fast: Ava says she is connecting the caller to the on-call manager now and transfers the call.
 
 ## Rescheduling and photos
 - Rescheduling: use the reschedule page on our website, or call the office.
