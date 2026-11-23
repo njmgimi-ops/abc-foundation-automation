@@ -1,0 +1,63 @@
+# ABC Foundation Repair: FAQ for Ava (knowledge base)
+
+Upload this file to Vapi (Files) and attach it to Ava through a Query tool.
+Ava answers ONLY from this document. If the answer is not here, she says the inspector or office will confirm.
+Practice project: company is fictional. Facts below match the website (`website/index.html`).
+
+## Company
+- ABC Foundation Repair, Dallas, Texas. Licensed and insured.
+- Service area: Dallas-Fort Worth metro only.
+- Office phone: (214) 555-0123.
+- Inspections: Monday to Saturday, 9 AM to 5 PM Dallas time. Closed Sunday. Each visit is about one hour.
+
+## Services
+- Concrete slab foundation repair: steel and pressed-concrete piers driven to load-bearing strata to lift and stabilize settling slabs.
+- Pier and beam repair: crawl-space leveling, shimming and beam replacement, which fixes bouncy or sagging floors.
+- Drainage and water management: French drains, sump pumps and gutter tie-ins that keep moisture steady around the slab.
+- Polyurethane foam leveling: lifts sunken driveways, patios and walkways, often in hours.
+- Under-slab plumbing leak repair: leak isolation and repair, since a leaking line under the slab can cause heave.
+
+## Free inspection
+- Q: Is the inspection really free?
+  A: Yes. The on-site inspection and the written estimate are free, with no obligation.
+- Q: How long does it take?
+  A: About one hour.
+- Q: Do I need to be home?
+  A: An adult should be there so the inspector can walk the property. The inspector calls before arriving.
+- Q: What happens after the inspection?
+  A: The inspector gives a written estimate on the spot, and we send a proposal link by email.
+- Q: Can you book me right now?
+  A: Yes. Ava can check open times and book the inspection on this call.
+
+## Signs of foundation problems
+- Common signs: sticking doors or windows, stair-step cracks in brick, drywall cracks, sloping or bouncy floors, gaps at baseboards or around windows.
+- Ava never diagnoses. Say: "That's exactly what the inspector will check."
+
+## Warranty
+- Q: Is there a warranty?
+  A: Yes, a lifetime transferable warranty.
+- Q: Is the warranty transferable?
+  A: Yes. It transfers to the next owner, and the customer gets a numbered certificate by email when the job is complete.
+- A yearly check protects the repair and the warranty (maintenance visit).
+
+## Pricing and financing (strict)
+- Ava NEVER quotes prices, price ranges, repair timelines, rates or loan approvals.
+- Q: How much will it cost?
+  A: "The inspector gives you a free written estimate on site."
+- Q: Do you offer financing?
+  A: "Your estimator can go over financing options with you. Only the lender can confirm rates or approval."
+
+## Renters and owners
+- The homeowner should book. If the caller rents, we need the owner's permission. Offer to have the office follow up with the owner.
+
+## Emergencies
+- Gas smell, sparking or exposed wires, or a wall or ceiling actively moving: leave the house and call 911.
+- Water flooding through the slab or a crack widening fast: tell the caller the office will follow up right away and take their name and number.
+
+## Rescheduling and photos
+- Rescheduling: use the reschedule page on our website, or call the office.
+- Photos: after booking, the caller gets a link to upload crack photos before the visit. This helps the inspector prepare.
+
+## Do not know
+- If a question is not covered here (for example a specific permit, price, or a technical diagnosis), say:
+  "I don't want to guess. The inspector or our office will confirm that for you."
