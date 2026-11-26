@@ -27,7 +27,7 @@ User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free 
 - [x] T8 Emergency transfer: FAQ fixed to match prompt (flooding -> transfer). Done via Vapi Composer: Transfer Call tool `transfer_to_oncall` id `ca398231-825c-4c78-863d-4099e2d3a0a7` (blind, +923289916770, says "I'm connecting you to our on-call manager now") attached to Ava, Safety-first sentence added (flooding / crack widening fast / door won't open → transfer_to_oncall), published v10. Live Ava prompt had no transferCall line (differs from repo prompt). faq.txt re-uploaded and real phone transfer test confirmed by user 2026-11-26
 - [x] T9 Free Vapi number +1 469 699 1186 → Ava inbound. Real phone call tested 2026-11-23: lookup_customer recognised caller ("Welcome back"), booking row APT-1795456234502 in Appointments, Calls row with score Warm (also confirms T6 real payload shape and T4b). Known issue: Ava stored only ZIP as address (did not ask full street address)
 - [x] Ava audio: backgroundSound off + smart denoising on (via Composer), confirmed by user 2026-11-26
-- [ ] T10 Gmail + Google Calendar credentials in n8n
+- [x] T10 Gmail + Google Calendar credentials in n8n: `Gmail account` id `OXl5s4KrJrTWrHz6` (gmailOAuth2), `Google Calendar account` id `9AShGMDrKcVWPJh1` (googleCalendarOAuth2Api), connected 2026-11-26
 - [ ] T11 Booking confirmation email
 - [ ] T12 24h reminder
 - [ ] T13 Reschedule form
