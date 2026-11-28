@@ -33,7 +33,8 @@ User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free 
 - [ ] Fix after 2026-11-28 phone test (APT-1795883837247, financing answer passed: no rates quoted):
   - [x] Fix 2 score: `[A5]` now gives Cold only for out-of-DFW ZIP; isOwner=false (Vapi fills false when never asked) → Warm "Missing: owner confirmation". Tested exec #64 (Calls row `test-score-owner-unknown`, safe to delete), published
   - [ ] Fix 1 Ava prompt (via Vapi Composer): always ask "do you own the home?" and always ask for email before book_inspection (call on 2026-11-28 skipped both; confirmation went to the test-inbox fallback). Then one phone test
-- [ ] T13 Reschedule form
+  - Fix 1 prompt change entered in Vapi Composer by user 2026-11-28; phone test pending (Vapi credits low)
+- [x] T13 Reschedule form: workflow `[B3] Reschedule` id `Z1BVoDUfaYMCZ47N` (published), POST `abc/appointment` with action=reschedule from `book.html?appt=<id>`. Checks phone matches the row, new slot 12h+ ahead, 9 AM-4 PM, no clash; moves the Calendar event (creates one if missing), saves `slot_start`, `rescheduled_from` (new column), clears `reminder_sent_at` so [B3] 24h Reminder fires again, emails customer, replies `{ok,message}` shown on the page. action=book replies "call us" for now. Tested 2026-11-28: exec #65 wrong phone rejected, exec #66 moved APT-1795719343810 to Dec 2 11:00 AM. Browser test after push to GitHub Pages pending
 - [ ] T14 Photo upload → Drive
 - [ ] T15 Proposal page link
 - [ ] T16 Proposal follow-up

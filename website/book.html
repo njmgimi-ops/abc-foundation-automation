@@ -70,6 +70,16 @@
   }
   ABC.bindForm("appt-form", "appointment", {
     success: "✅ Request received. Watch for a confirmation text.",
+    onSuccess: (data, r) => {   // n8n [B3] Reschedule replies { ok, message }
+      const msg = document.querySelector("#appt-form .form-msg");
+      const d = r && r.data && typeof r.data === "object" ? r.data : null;
+      if (d && d.message) {
+        msg.textContent = (d.ok ? "✅ " : "⚠️ ") + d.message;
+        msg.className = "form-msg " + (d.ok ? "ok" : "err");
+      }
+      if (!d || d.ok) document.getElementById("appt-form").reset();
+      if (appt) { document.getElementById("action").value = "reschedule"; document.getElementById("appointmentId").value = appt; }
+    },
     transform: x => {
       const slotStart = `${x.date}T${x.time}:00`;          // local wall-clock time
       const out = { ...x, timezone: B.timezone };
