@@ -17,7 +17,7 @@
   <form class="card form-card" id="m-form">
     <h2>Get a yearly reminder</h2>
     <div class="row2"><div><label>Full name</label><input name="name" required></div><div><label>Mobile phone</label><input name="phone" type="tel" required></div></div>
-    <label>Email</label><input name="email" type="email">
+    <label>Email (we send your yearly reminder here)</label><input name="email" type="email" required>
     <label>Property address</label><input name="address" required>
     <div class="row2">
       <div><label>Do you have a sump pump?</label><select name="hasSumpPump"><option value="true">Yes</option><option value="false">No</option><option value="unknown">Not sure</option></select></div>
@@ -25,7 +25,7 @@
         <option>January</option><option>February</option><option selected>March</option><option>April</option><option>May</option><option>June</option>
         <option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select></div>
     </div>
-    <label class="consent"><input type="checkbox" name="consent_sms" required><span>Text me my yearly reminder. Msg &amp; data rates may apply. Reply STOP to opt out.</span></label>
+    <label class="consent"><input type="checkbox" name="consent_sms"><span>Also text me my yearly reminder (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</span></label>
     <label class="consent"><input type="checkbox" name="consent_ai_call"><span>If I don't book, an AI assistant may call me once to schedule.</span></label>
     <button class="btn btn-primary" type="submit" style="width:100%;margin-top:14px">Sign me up</button>
     <div class="form-msg" role="status"></div>
@@ -34,8 +34,27 @@
 <footer id="site-footer"></footer>
 <script src="assets/config.js"></script><script src="assets/app.js"></script>
 <script>
-  ABC.bindForm("m-form", "maintenance", { success: "✅ You're on the list. We'll text you 2 weeks before your check.",
-    transform: d => ({ ...d, hasSumpPump: d.hasSumpPump === "unknown" ? null : d.hasSumpPump === "true", maintenance_opt_in: true }) });
+  const mmsg = document.querySelector("#m-form .form-msg");
+  function showReply(r, okText) {   // n8n [E4] Maintenance Reminders replies { ok, message }
+    const d = r && r.data && typeof r.data === "object" ? r.data : null;
+    const ok = r && r.ok && (!d || d.ok !== false);
+    mmsg.textContent = (ok ? "✅ " : "⚠️ ") + (d && d.message ? d.message : (ok ? okText : "Something went wrong. Please call us."));
+    mmsg.className = "form-msg " + (ok ? "ok" : "err");
+    return ok;
+  }
+  ABC.bindForm("m-form", "maintenance", { success: "✅ You're on the list. We'll email you 2 weeks before your check.",
+    onSuccess: (_, r) => { if (showReply(r, "You're on the list.")) document.getElementById("m-form").reset(); },
+    transform: d => ({ ...d, action: "signup", hasSumpPump: d.hasSumpPump === "unknown" ? null : d.hasSumpPump === "true", maintenance_opt_in: true }) });
+
+  // Links from the reminder emails: maintenance.html?id=…&k=…&do=request | optout
+  const doAct = ABC.qs("do"), mid = ABC.qs("id"), mk = ABC.qs("k");
+  if (mid && mk && (doAct === "request" || doAct === "optout")) {
+    mmsg.textContent = doAct === "request" ? "Sending your visit request…" : "Turning off reminders…";
+    ABC.send("maintenance", { action: doAct, id: mid, k: mk }).then(r => {
+      showReply(r, doAct === "request" ? "Request received." : "Reminders turned off.");
+      mmsg.scrollIntoView({ block: "center" });
+    });
+  }
 </script>
 </body>
 </html>
