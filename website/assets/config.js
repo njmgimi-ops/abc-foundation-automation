@@ -42,6 +42,7 @@ window.ABC_CONFIG = {
     proposal:       "abc/proposal-action",    // C3/C4 — accept / ask question
     proposalData:   "abc/proposal-data",      // C3 — GET ?id=&k= loads the proposal for proposal.html
     financing:      "abc/financing-interest", // B5
+    invoiceData:    "abc/invoice-data",       // E1 — GET ?id=&k= loads the invoice for invoice.html
     review:         "abc/review-feedback",    // E2 — private feedback (never gates the Google link)
     referral:       "abc/referral",           // E2
     maintenance:    "abc/maintenance-signup", // E4

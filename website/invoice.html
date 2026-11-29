@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Invoice | ABC Foundation Repair</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header id="site-header"></header>
+<!--
+  Automation E1.
+  n8n [E1] Invoicing & Payment Reminders emails a private link  invoice.html?id=INV-261130-ABCD&k=<key>
+  and this page loads the invoice from n8n (GET abc/invoice-data). Wrong key = nothing shown.
+  Paid status is set by [E3] Warranty Certificate when the office ticks "Final payment received".
+-->
+<div class="page-head"><div class="container">
+  <p class="eyebrow" id="iid">Invoice</p>
+  <h1 id="ititle">Loading your invoice…</h1>
+  <p id="iaddr"></p>
+</div></div>
+
+<section id="inv-body" hidden><div class="container grid-2">
+  <div class="card">
+    <h3>Work completed</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>
+      <tbody id="items"></tbody>
+      <tfoot>
+        <tr><th colspan="3">Job total</th><th id="total"></th></tr>
+        <tr><td colspan="3">Deposit paid</td><td id="deposit"></td></tr>
+        <tr><th colspan="3">Balance due</th><th id="balance"></th></tr>
+      </tfoot>
+    </table></div>
+    <p class="note" id="jobref"></p>
+  </div>
+  <div class="card">
+    <h3 id="status-title">How to pay</h3>
+    <p id="status-text"></p>
+    <ul id="pay-ways">
+      <li><strong>Card:</strong> call us at <a id="call"></a></li>
+      <li><strong>Check:</strong> payable to ABC Foundation Repair</li>
+    </ul>
+    <p class="note">Your numbered lifetime transferable warranty certificate is emailed as soon as the payment is received.</p>
+  </div>
+</div></section>
+<footer id="site-footer"></footer>
+<script src="assets/config.js"></script><script src="assets/app.js"></script>
+<script>
+  const B = ABC_CONFIG.BUSINESS;
+  const $ = id => document.getElementById(id);
+  const fmt = n => Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const day = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }); };
+  $("call").href = "tel:" + B.phoneE164; $("call").textContent = B.phoneDisplay;
+
+  function showError(text) {
+    $("ititle").textContent = "Invoice not found";
+    $("iaddr").textContent = text;
+  }
+
+  function render(inv) {
+    $("iid").textContent = "Invoice " + inv.id;
+    $("ititle").textContent = "Invoice for " + inv.name;
+    $("iaddr").textContent = inv.address || "";
+    $("items").innerHTML = (inv.items || []).map(i =>
+      `<tr><td>${ABC.escapeHtml(i.name)}</td><td>${Number(i.qty) || 0}</td><td>${fmt(i.unit)}</td><td>${fmt((Number(i.qty) || 0) * (Number(i.unit) || 0))}</td></tr>`).join("");
+    $("total").textContent = fmt(inv.total);
+    $("deposit").textContent = "- " + fmt(inv.deposit_paid);
+    $("balance").textContent = fmt(inv.status === "Paid" ? 0 : inv.balance_due);
+    $("jobref").textContent = "Job " + inv.job_id + (inv.sent_at ? " · issued " + day(inv.sent_at) : "");
+    if (inv.status === "Paid") {
+      $("status-title").textContent = "✅ Paid in full";
+      $("status-text").textContent = "Thank you! We received your payment" + (inv.paid_at ? " on " + day(inv.paid_at) : "") + ". Your warranty certificate was emailed to you.";
+      $("pay-ways").hidden = true;
+    } else {
+      $("status-text").innerHTML = "Balance of <strong>" + fmt(inv.balance_due) + "</strong> due by <strong>" + ABC.escapeHtml(day(inv.due_date) || "soon") + "</strong>.";
+    }
+    $("inv-body").hidden = false;
+  }
+
+  (async () => {
+    const id = ABC.qs("id"), k = ABC.qs("k");
+    if (!id || !k) return showError("Please open the invoice link from your email, or call us at " + B.phoneDisplay + ".");
+    try {
+      const url = ABC.webhookUrl("invoiceData") + "?id=" + encodeURIComponent(id) + "&k=" + encodeURIComponent(k);
+      const d = await (await fetch(url)).json();
+      if (d && d.ok && d.invoice) render(d.invoice);
+      else showError((d && d.message) || "This invoice link is not valid. Please call us at " + B.phoneDisplay + ".");
+    } catch (e) {
+      showError("We could not load your invoice. Please try again or call us at " + B.phoneDisplay + ".");
+    }
+  })();
+</script>
+</body>
+</html>
