@@ -138,7 +138,12 @@
     const r = await ABC.send("proposal", { ...base, action: "question", question: qt.value.trim() });
     if (say(r, "Sent. We'll reply shortly.")) qt.value = "";
   };
-  load();
+  load().then(async () => {   // "Stop reminder emails" link from the [B4] follow-up emails: proposal.html?id=…&k=…&optout=1
+    if (!key || !base || ABC.qs("optout") !== "1") return;
+    const r = await ABC.send("proposal", { ...base, action: "optout" });
+    say(r, "Done. We will not send more reminder emails about this proposal.");
+    msg.scrollIntoView({ block: "center" });
+  });
 </script>
 </body>
 </html>
