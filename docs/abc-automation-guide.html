@@ -1,0 +1,539 @@
+<title>ABC Automation Naqsha</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a foundation "site survey" — blueprint-grid ground, pier lines, elevation readings; one long study page in 6 bands */
+:root{
+  --ground:#eef2f5;      /* page */
+  --sheet:#ffffff;       /* cards */
+  --ink:#13202b;         /* text */
+  --muted:#556574;       /* secondary text */
+  --line:#d4dde5;        /* rules */
+  --grid:rgba(30,80,120,.07);
+  --steel:#1f5f8b;       /* flow / system colour */
+  --pier:#d9921a;        /* done / pier amber */
+  --clay:#a8562b;        /* Texas clay soil */
+  --todo:#b3263c;        /* blocked */
+  --ok:#1d7a4f;
+  --soft-steel:rgba(31,95,139,.10);
+  --soft-pier:rgba(217,146,26,.14);
+  --soft-todo:rgba(179,38,60,.10);
+  --soft-ok:rgba(29,122,79,.12);
+  --story-bg:#13202b;--story-fg:#eef2f5;
+  --f-display:"Archivo","Arial Narrow",Arial,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --ground:#0d151c;--sheet:#14202a;--ink:#e6edf2;--muted:#9aabb9;--line:#263644;--grid:rgba(120,170,210,.07);
+  --steel:#5aa7dc;--pier:#f0ad3a;--clay:#d07a4c;--todo:#ef6b7f;--ok:#4cc38a;
+  --soft-steel:rgba(90,167,220,.14);--soft-pier:rgba(240,173,58,.16);--soft-todo:rgba(239,107,127,.14);--soft-ok:rgba(76,195,138,.15);--story-bg:#060b10;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --ground:#0d151c;--sheet:#14202a;--ink:#e6edf2;--muted:#9aabb9;--line:#263644;--grid:rgba(120,170,210,.07);
+  --steel:#5aa7dc;--pier:#f0ad3a;--clay:#d07a4c;--todo:#ef6b7f;--ok:#4cc38a;
+  --soft-steel:rgba(90,167,220,.14);--soft-pier:rgba(240,173,58,.16);--soft-todo:rgba(239,107,127,.14);--soft-ok:rgba(76,195,138,.15);--story-bg:#060b10;
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font:16px/1.65 var(--f-body);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+section{padding-block:56px}
+h1,h2,h3{font-family:var(--f-display);line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(1.7rem,3.6vw,2.5rem);font-weight:900;letter-spacing:-.01em}
+h3{font-size:1.15rem;font-weight:800}
+p{margin:0}
+.eyebrow{font:600 .74rem/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--steel)}
+.lead{color:var(--muted);max-width:64ch;margin-top:12px}
+.mono{font-family:var(--f-mono)}
+.head{display:grid;gap:4px;margin-bottom:28px}
+:focus-visible{outline:3px solid var(--pier);outline-offset:2px;border-radius:6px}
+
+/* ---------- HERO ---------- */
+.hero{padding-block:40px 24px}
+.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:32px;align-items:center}
+.hero h1{font-size:clamp(2.3rem,6vw,4.4rem);font-weight:900;letter-spacing:-.02em}
+.hero h1 em{font-style:normal;color:var(--pier)}
+.hero .lead{font-size:1.08rem}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.stat{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:120px}
+.stat b{display:block;font:800 1.5rem/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.stat span{font-size:.8rem;color:var(--muted)}
+.scene{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+.scene svg{display:block;width:100%;height:auto}
+.scene-cap{display:flex;justify-content:space-between;gap:8px;font:500 .72rem/1.3 var(--f-mono);color:var(--muted);padding:6px 4px 0}
+
+/* hero svg motion */
+.pier{transform-box:fill-box;transform-origin:top;animation:drill 1.4s cubic-bezier(.2,.8,.2,1) both}
+.pier:nth-of-type(2){animation-delay:.25s}.pier:nth-of-type(3){animation-delay:.5s}.pier:nth-of-type(4){animation-delay:.75s}
+@keyframes drill{from{transform:scaleY(.08)}to{transform:scaleY(1)}}
+.crack{stroke-dasharray:60;animation:heal 3.2s ease-in-out 1.4s infinite alternate}
+@keyframes heal{0%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:60;opacity:.15}}
+.wave{transform-box:fill-box;transform-origin:center;animation:ring 2.4s ease-out infinite}
+.wave.w2{animation-delay:.8s}.wave.w3{animation-delay:1.6s}
+@keyframes ring{0%{transform:scale(.4);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+.packet{animation:travel 3.6s linear infinite}
+@keyframes travel{0%{offset-distance:0%}100%{offset-distance:100%}}
+
+/* progress ring */
+.ring-card{display:flex;align-items:center;gap:18px;margin-top:22px;background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:14px 16px;max-width:520px}
+.ring{width:96px;height:96px;flex:none}
+.ring circle{fill:none;stroke-width:10}
+.ring .bg{stroke:var(--line)}
+.ring .fg{stroke:var(--pier);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;
+  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 14 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
+@keyframes fill{from{stroke-dashoffset:251.3}}
+.ring text{fill:var(--ink);font:800 22px var(--f-display);text-anchor:middle}
+.ring .small{font:500 9px var(--f-mono);fill:var(--muted)}
+.legend{display:grid;gap:4px;font-size:.88rem}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* ---------- JOURNEY ---------- */
+.journey{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:22px;overflow:hidden}
+.track{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.track::before{content:"";position:absolute;left:5%;right:5%;top:27px;height:4px;border-radius:4px;background:var(--line)}
+.track::after{content:"";position:absolute;left:5%;top:24px;width:10px;height:10px;border-radius:50%;background:var(--pier);
+  box-shadow:0 0 0 6px var(--soft-pier);animation:run 7s ease-in-out infinite}
+@keyframes run{0%{left:5%}100%{left:calc(95% - 10px)}}
+.stage{position:relative;z-index:1;display:grid;justify-items:center;gap:8px;text-align:center;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0 4px 4px}
+.stage .knob{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--sheet);border:3px solid var(--line);
+  font:800 1.05rem var(--f-display);transition:border-color .25s,transform .25s,background .25s}
+.stage:hover .knob{transform:translateY(-3px)}
+.stage[aria-pressed="true"] .knob{border-color:var(--pier);background:var(--soft-pier)}
+.stage b{font:800 .95rem/1.2 var(--f-display)}
+.stage small{color:var(--muted);font-size:.78rem;line-height:1.35}
+.stage .mini{font:500 .7rem var(--f-mono);color:var(--muted)}
+
+/* ---------- FILTERS + CARDS ---------- */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:22px 0 16px}
+.chip{border:1px solid var(--line);background:var(--sheet);color:var(--ink);border-radius:999px;padding:7px 14px;font:500 .86rem var(--f-body);cursor:pointer;transition:background .2s,border-color .2s}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--ground);border-color:var(--ink)}
+.count{margin-left:auto;font:500 .8rem var(--f-mono);color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.card{position:relative;background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;display:grid;gap:10px;align-content:start;min-width:0;
+  animation:rise .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 35ms)}
+@keyframes rise{from{transform:translateY(14px)}to{transform:none}}
+.card[hidden]{display:none!important}
+.card-top{display:flex;align-items:center;gap:10px}
+.id{font:600 .82rem var(--f-mono);padding:3px 8px;border-radius:6px;background:var(--soft-steel);color:var(--steel);flex:none}
+.card h3{font-size:1.02rem;line-height:1.25}
+.status{margin-left:auto;font:600 .7rem/1 var(--f-mono);letter-spacing:.04em;padding:5px 8px;border-radius:999px;white-space:nowrap;flex:none}
+.s-done{background:var(--soft-ok);color:var(--ok)}
+.s-part{background:var(--soft-pier);color:var(--pier)}
+.s-todo{background:var(--soft-todo);color:var(--todo)}
+.row{display:grid;grid-template-columns:76px 1fr;gap:8px;font-size:.9rem;line-height:1.5}
+.row dt{font:600 .72rem/1.9 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.row dd{margin:0;min-width:0}
+dl{margin:0;display:grid;gap:6px}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.tool{font:500 .72rem var(--f-mono);border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--muted)}
+.need{font-size:.84rem;color:var(--todo);border-top:1px dashed var(--line);padding-top:8px}
+.note{font-size:.84rem;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+
+/* ---------- REQUEST FLOW ---------- */
+.flow{display:grid;grid-template-columns:repeat(6,1fr);gap:0;align-items:stretch;margin-top:8px}
+.node{position:relative;background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:14px 12px;margin:0 14px;display:grid;gap:6px;align-content:start;min-width:0}
+.node:first-child{margin-left:0}.node:last-child{margin-right:0}
+.node .n{font:600 .7rem var(--f-mono);color:var(--steel)}
+.node b{font:800 1rem/1.2 var(--f-display)}
+.node small{color:var(--muted);font-size:.8rem;line-height:1.4}
+.node:not(:last-child)::after{content:"";position:absolute;top:50%;right:-29px;width:28px;height:4px;border-radius:4px;
+  background:linear-gradient(90deg,var(--line) 0 30%,var(--pier) 30% 55%,var(--line) 55%);background-size:200% 100%;animation:pulse 1.6s linear infinite}
+@keyframes pulse{from{background-position:100% 0}to{background-position:-100% 0}}
+.flow-example{margin-top:18px;background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:.92rem}
+.flow-example code{font-family:var(--f-mono);font-size:.84rem;background:var(--soft-steel);padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+
+/* ---------- GLOSSARY ---------- */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.term{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:8px;align-content:start}
+.term .ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--soft-steel);color:var(--steel)}
+.term .ico svg{width:22px;height:22px}
+.term p{font-size:.92rem;color:var(--muted)}
+.term .like{font-size:.86rem;color:var(--ink);border-left:3px solid var(--pier);padding-left:10px}
+
+/* ---------- RULES ---------- */
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;counter-reset:r}
+.rule{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:14px 16px 14px 56px;position:relative;font-size:.92rem}
+.rule::before{counter-increment:r;content:counter(r);position:absolute;left:14px;top:14px;width:28px;height:28px;border-radius:8px;
+  display:grid;place-items:center;font:800 .9rem var(--f-display);background:var(--soft-todo);color:var(--todo)}
+.rule b{display:block;font-family:var(--f-display);margin-bottom:2px}
+.rule span{color:var(--muted)}
+
+/* ---------- ROADMAP ---------- */
+.lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.lane{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;align-content:start;min-width:0}
+.lane h3{display:flex;align-items:center;gap:8px}
+.lane ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:.92rem}
+.lane .why{font-size:.84rem;color:var(--muted)}
+
+/* ---------- STORY ---------- */
+.story{background:var(--story-bg);color:var(--story-fg);border-radius:20px;padding:36px 28px;position:relative;overflow:hidden}
+.story::before{content:"";position:absolute;inset:auto -10% -40% -10%;height:60%;
+  background:radial-gradient(ellipse at 50% 0,rgba(217,146,26,.22),transparent 65%);pointer-events:none}
+.story .eyebrow{color:var(--pier)}
+.story h2{color:var(--story-fg)}
+.chapters{display:grid;gap:0;margin-top:26px;position:relative}
+.chapter{display:grid;grid-template-columns:120px 1fr;gap:18px;padding:16px 0;border-top:1px solid rgba(255,255,255,.12)}
+.chapter .when{font:600 .78rem/1.5 var(--f-mono);color:var(--pier);letter-spacing:.04em}
+.chapter h3{color:var(--story-fg);font-size:1.12rem;margin-bottom:4px}
+.chapter p{color:rgba(230,237,242,.82);max-width:68ch;font-size:.96rem}
+.chapter .tag{display:inline-block;font:600 .68rem var(--f-mono);margin-top:8px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.1);color:var(--story-fg)}
+.part{font:800 1.3rem var(--f-display);color:var(--story-fg);margin-top:30px}
+.moral{margin-top:26px;padding:16px 18px;border-radius:12px;background:rgba(217,146,26,.14);border:1px solid rgba(217,146,26,.35);color:#fbe7c4;font-size:.98rem}
+
+footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width:880px){
+  .hero-grid{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr;gap:28px}
+  .node{margin:0}
+  .node:not(:last-child)::after{top:auto;bottom:-24px;right:auto;left:50%;width:4px;height:20px;
+    background:linear-gradient(180deg,var(--line) 0 30%,var(--pier) 30% 55%,var(--line) 55%);background-size:100% 200%;animation:pulsev 1.6s linear infinite}
+  @keyframes pulsev{from{background-position:0 100%}to{background-position:0 -100%}}
+  .lanes{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .track{grid-template-columns:1fr;gap:6px}
+  .track::before{left:28px;right:auto;top:20px;bottom:20px;width:4px;height:auto}
+  .track::after{left:25px;top:20px;animation:runv 7s ease-in-out infinite}
+  @keyframes runv{0%{top:20px}100%{top:calc(100% - 30px)}}
+  .stage{grid-template-columns:58px 1fr;justify-items:start;text-align:left;align-items:center;column-gap:12px}
+  .stage .knob{grid-row:span 3}
+  .chapter{grid-template-columns:1fr;gap:4px}
+  .story{padding:28px 18px}
+  .row{grid-template-columns:1fr;gap:0}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+
+<!-- ================= HERO ================= -->
+<header class="hero"><div class="wrap hero-grid">
+  <div>
+    <p class="eyebrow">Study guide · ABC Foundation Repair · Dallas, TX</p>
+    <h1>Ek foundation company ka <em>poora system</em>, ek naqshe par</h1>
+    <p class="lead">Yeh page samjhata hai ke humne kya banaya, har automation ka maqsad kya hai, wo customer aur company ki kaise madad karti hai, aur kya baqi hai. Aakhir mein ek kahani hai jo sab ko jor kar dikhati hai.</p>
+    <div class="ring-card" role="img" aria-label="23 mein se 14 automations ban chuki hain">
+      <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="bg" cx="50" cy="50" r="40"/>
+        <circle class="fg" cx="50" cy="50" r="40"/>
+        <text x="50" y="52"><tspan id="count-up">14</tspan>/23</text>
+        <text class="small" x="50" y="66">automations</text>
+      </svg>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--ok)"></i><b>14 ban chuki</b> (kuch abhi sirf email par)</span>
+        <span><i class="dot" style="background:var(--todo)"></i><b>9 baqi</b>: 4 abhi ho sakti hain, 5 ko Twilio ya Stripe chahiye</span>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>17</b><span>n8n workflows live</span></div>
+      <div class="stat"><b>8</b><span>data tables (CRM)</span></div>
+      <div class="stat"><b>6</b><span>Ava ke tools</span></div>
+      <div class="stat"><b>11</b><span>website pages</span></div>
+    </div>
+  </div>
+
+  <figure class="scene" style="margin:0">
+    <svg viewBox="0 0 420 330" role="img" aria-label="Ghar ki foundation ke neeche steel piers lag rahe hain, aur phone se signal n8n tak ja raha hai">
+      <defs>
+        <pattern id="clay" width="14" height="14" patternUnits="userSpaceOnUse">
+          <rect width="14" height="14" fill="var(--clay)" opacity=".16"/>
+          <circle cx="4" cy="5" r="1.4" fill="var(--clay)" opacity=".5"/>
+          <circle cx="11" cy="11" r="1.1" fill="var(--clay)" opacity=".4"/>
+        </pattern>
+      </defs>
+      <!-- soil -->
+      <rect x="0" y="196" width="420" height="134" fill="url(#clay)"/>
+      <line x1="0" y1="196" x2="420" y2="196" stroke="var(--clay)" stroke-width="2"/>
+      <text x="12" y="320" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--muted)">Blackland clay · phoolti aur sikurti hai</text>
+      <!-- house -->
+      <polygon points="120,92 230,40 340,92" fill="var(--soft-steel)" stroke="var(--steel)" stroke-width="2"/>
+      <rect x="132" y="92" width="196" height="96" fill="var(--sheet)" stroke="var(--steel)" stroke-width="2"/>
+      <rect x="160" y="118" width="40" height="34" fill="none" stroke="var(--steel)" stroke-width="2"/>
+      <rect x="250" y="122" width="34" height="66" fill="none" stroke="var(--steel)" stroke-width="2"/>
+      <!-- slab -->
+      <rect x="120" y="188" width="220" height="12" fill="var(--steel)" opacity=".85"/>
+      <!-- crack -->
+      <polyline class="crack" points="214,100 222,118 214,132 224,150 216,168" fill="none" stroke="var(--todo)" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- piers -->
+      <g>
+        <rect class="pier" x="140" y="200" width="10" height="112" fill="var(--pier)"/>
+        <rect class="pier" x="196" y="200" width="10" height="112" fill="var(--pier)"/>
+        <rect class="pier" x="254" y="200" width="10" height="112" fill="var(--pier)"/>
+        <rect class="pier" x="310" y="200" width="10" height="112" fill="var(--pier)"/>
+      </g>
+      <!-- phone + waves -->
+      <rect x="22" y="58" width="34" height="58" rx="7" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2"/>
+      <circle cx="39" cy="106" r="3" fill="var(--ink)"/>
+      <circle class="wave" cx="39" cy="86" r="22" fill="none" stroke="var(--steel)" stroke-width="2"/>
+      <circle class="wave w2" cx="39" cy="86" r="22" fill="none" stroke="var(--steel)" stroke-width="2"/>
+      <circle class="wave w3" cx="39" cy="86" r="22" fill="none" stroke="var(--steel)" stroke-width="2"/>
+      <!-- n8n box -->
+      <rect x="352" y="40" width="58" height="40" rx="8" fill="var(--soft-pier)" stroke="var(--pier)" stroke-width="2"/>
+      <text x="381" y="65" text-anchor="middle" font-family="Archivo, sans-serif" font-weight="800" font-size="13" fill="var(--ink)">n8n</text>
+      <!-- signal path -->
+      <path id="sig" d="M58 72 C 120 20, 260 10, 352 58" fill="none" stroke="var(--steel)" stroke-width="1.5" stroke-dasharray="4 5" opacity=".7"/>
+      <circle r="5" fill="var(--pier)" class="packet" style="offset-path:path('M58 72 C 120 20, 260 10, 352 58')"/>
+      <circle r="5" fill="var(--steel)" class="packet" style="offset-path:path('M58 72 C 120 20, 260 10, 352 58');animation-delay:-1.8s"/>
+      <text x="22" y="134" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--muted)">Ava (AI)</text>
+    </svg>
+    <figcaption class="scene-cap"><span>Steel piers: ghar ko mazboot zameen tak le jaate hain</span><span>Signal: har call / form n8n tak</span></figcaption>
+  </figure>
+</div></header>
+
+<!-- ================= JOURNEY ================= -->
+<section id="journey"><div class="wrap">
+  <div class="head">
+    <p class="eyebrow">1 · Customer ka safar</p>
+    <h2>Pehli call se 10 saal baad tak, 5 marhale</h2>
+    <p class="lead">Har automation customer ke safar ke kisi ek marhale par kaam karti hai. Kisi marhale par click karein, neeche sirf usi ki automations dikhengi.</p>
+  </div>
+  <div class="journey">
+    <div class="track" id="track"></div>
+  </div>
+
+  <div class="toolbar" role="toolbar" aria-label="Status filter">
+    <button class="chip" data-f="all" aria-pressed="true">Sab (23)</button>
+    <button class="chip" data-f="done" aria-pressed="false">Ban chuki</button>
+    <button class="chip" data-f="now" aria-pressed="false">Baqi: abhi ho sakti</button>
+    <button class="chip" data-f="blocked" aria-pressed="false">Baqi: Twilio/Stripe chahiye</button>
+    <span class="count" id="count" aria-live="polite"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+</div></section>
+
+<!-- ================= FLOW ================= -->
+<section id="flow"><div class="wrap">
+  <div class="head">
+    <p class="eyebrow">2 · Andar kya hota hai</p>
+    <h2>Ek request ka safar, 2 second mein</h2>
+    <p class="lead">Chahe customer form bhare, Ava se baat kare ya email ka link dabaye, har cheez isi raste se guzarti hai.</p>
+  </div>
+  <div class="flow">
+    <div class="node"><span class="n">01</span><b>Customer</b><small>Form bharta hai, call karta hai, ya email ka link kholta hai</small></div>
+    <div class="node"><span class="n">02</span><b>Website / Ava</b><small>Data ko JSON bana kar bhejte hain</small></div>
+    <div class="node"><span class="n">03</span><b>Webhook</b><small>n8n ka "darwaza": <span class="mono">abc/new-lead</span> jaisa pata</small></div>
+    <div class="node"><span class="n">04</span><b>n8n workflow</b><small>Check karta hai (phone, key, consent), faisla karta hai</small></div>
+    <div class="node"><span class="n">05</span><b>Data table</b><small>Leads, Appointments, Jobs… sab yahan save</small></div>
+    <div class="node"><span class="n">06</span><b>Jawab + Email</b><small>Page par message, Gmail, Calendar, Drive</small></div>
+  </div>
+  <div class="flow-example">
+    <b>Misaal:</b> customer ne invoice ka link khola <code>invoice.html?id=INV-261129-WJBZ&amp;k=edf2…</code> → page ne n8n se poochha <code>GET abc/invoice-data</code> → n8n ne Invoices table mein dhoonda aur <b>private key (k)</b> milayi → sahi thi to invoice wapas bheja, ghalat thi to "Invoice not found". Isi tarah koi doosre ka invoice nahi dekh sakta.
+  </div>
+</div></section>
+
+<!-- ================= GLOSSARY ================= -->
+<section id="tools"><div class="wrap">
+  <div class="head">
+    <p class="eyebrow">3 · Auzaar (tools)</p>
+    <h2>Kaun sa tool kya kaam karta hai</h2>
+    <p class="lead">Mushkil naam, aasaan matlab. Har tool ke saath ek misaal di hai jo roz ki zindagi se samajh aaye.</p>
+  </div>
+  <div class="glossary" id="glossary"></div>
+</div></section>
+
+<!-- ================= RULES ================= -->
+<section id="rules"><div class="wrap">
+  <div class="head">
+    <p class="eyebrow">4 · Qawaid (compliance)</p>
+    <h2>Woh 6 baatein jo kabhi nahi tootni chahiye</h2>
+    <p class="lead">America mein calls, SMS aur reviews ke sakht qanoon hain. Har workflow inhi ko maan kar bana hai, taake asli client ke liye bhi mehfooz rahe.</p>
+  </div>
+  <div class="rules">
+    <div class="rule"><b>AI call sirf ijazat ke saath</b><span>Lead ne <span class="mono">consent_ai_call = true</span> diya ho aur DNC list par na ho (FCC 24-17 / TCPA).</span></div>
+    <div class="rule"><b>Sirf subah 8 se raat 9 baje tak</b><span>Customer ke apne time ke hisaab se. Baad mein ho to agli subah ke liye queue.</span></div>
+    <div class="rule"><b>STOP ka hamesha ehtiram</b><span>Har SMS flow mein opt-out. US number se SMS ke liye A2P 10DLC registration zaroori.</span></div>
+    <div class="rule"><b>Review link sab ko ek jaisa</b><span>Rating dekh kar sirf khush customers ko Google par bhejna mana hai (Google policy). E2 sab ko wahi link bhejta hai.</span></div>
+    <div class="rule"><b>Financing ke rate nahi batane</b><span>Approval aur rate sirf lender batata hai. Ava, B4 aur B5 sirf lender ka link dete hain.</span></div>
+    <div class="rule"><b>Keys code mein nahi</b><span>API keys sirf n8n credentials mein. Customer links mein private key (k) hoti hai, password nahi.</span></div>
+  </div>
+</div></section>
+
+<!-- ================= ROADMAP ================= -->
+<section id="next"><div class="wrap">
+  <div class="head">
+    <p class="eyebrow">5 · Aage kya</p>
+    <h2>Baqi 9 automations, 3 qatar mein</h2>
+  </div>
+  <div class="lanes">
+    <div class="lane">
+      <h3><i class="dot" style="background:var(--ok)"></i>Abhi ho sakti hain (4)</h3>
+      <ul><li><b>C2</b> Property data lookup</li><li><b>D1</b> Inspector routing</li><li><b>D3</b> Permit + 811</li><li><b>D4</b> Crew + material alerts</li></ul>
+      <p class="why">Koi naya account nahi chahiye. Sirf n8n, Google aur maujooda tables.</p>
+    </div>
+    <div class="lane">
+      <h3><i class="dot" style="background:var(--pier)"></i>Account chahiye (1)</h3>
+      <ul><li><b>C4</b> E-signature + deposit (DocuSeal + Stripe test mode)</li></ul>
+      <p class="why">Stripe aane se E1 invoice par "Pay by card" ka button bhi lag jayega.</p>
+    </div>
+    <div class="lane">
+      <h3><i class="dot" style="background:var(--todo)"></i>Twilio chahiye (4)</h3>
+      <ul><li><b>A5</b> Purane leads ko AI calls</li><li><b>B1</b> Missed call text-back</li><li><b>B2</b> SMS/WhatsApp nurture</li><li><b>D2</b> "Inspector on the way" SMS</li></ul>
+      <p class="why">Twilio ke baad B3, B4, E1, E2, E4, A6 mein SMS bhi jurega, aur A4 ki outbound AI call chalegi.</p>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:16px">Saath mein: Ava ka phone test (address read-back aur owner sawal), phir T21–T23: workflows export, demo videos, portfolio links.</p>
+</div></section>
+
+<!-- ================= STORY ================= -->
+<section id="story"><div class="wrap">
+  <div class="story">
+    <p class="eyebrow">6 · Kahani</p>
+    <h2>Darar se warranty tak: ek ghar, ek system</h2>
+    <p class="part">Hissa 1 · Daniel ki kahani (customer ki nazar se)</p>
+    <div class="chapters" id="ch1"></div>
+    <p class="part">Hissa 2 · Yeh system kaise bana (builder ki nazar se)</p>
+    <div class="chapters" id="ch2"></div>
+    <div class="moral"><b>Sabaq:</b> foundation ki tarah automation bhi ek ek pier se mazboot hoti hai. Ek kaam banao, test karo, publish karo, phir agla. Jo hissa insan ka hai (inspector ki raaye, payment ki tasdeeq, emergency) wahan system insan ko bulata hai, khud faisla nahi karta.</div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Practice/portfolio project · ABC Foundation Repair ek farzi company hai · Status 30 Nov 2026 tak · Saare test emails ek test inbox mein jaati hain.</div></footer>
+
+<script>
+const S = [
+  {k:"lead", n:"Pehla rabta", d:"Call, form ya emergency"},
+  {k:"book", n:"Booking", d:"Inspection ka waqt + tayyari"},
+  {k:"sale", n:"Proposal", d:"Qeemat, sawal, financing"},
+  {k:"field", n:"Kaam", d:"Crew, permits, routing"},
+  {k:"after", n:"Payment ke baad", d:"Invoice, warranty, review"}
+];
+// st: done | part (done, SMS/call later) | todo ; need: blocker for todo
+const A = [
+ {id:"A1",s:"lead",st:"done",t:"24/7 AI receptionist (Ava)",kya:"Raat ho ya din, Ava phone uthati hai, sawal ka jawab FAQ se deti hai aur inspection book karti hai.",kyun:"Foundation ke customer aksar raat ko pareshan hote hain. Missed call ka matlab gaya hua customer.",tools:["Vapi","n8n","FAQ KB"],note:"Purane caller ko 'Welcome back' kehti hai (lookup_customer)."},
+ {id:"A2",s:"lead",st:"done",t:"Lead qualification + score",kya:"Har call ke baad Ava ka structured data (ZIP, owner, symptoms, timeline) se Hot / Warm / Cold score.",kyun:"Sales wale pehle garam leads ko call karein; DFW se bahar wale Cold.",tools:["Vapi","n8n","Calls table"]},
+ {id:"A3",s:"book",st:"done",t:"Direct inspection booking",kya:"Ava khali slot dekh kar booking karti hai; Calendar event + confirmation email + photo upload ka link.",kyun:"Customer ko kisi insan ka intezar nahi; office ka calendar khud bharta hai.",tools:["Vapi","n8n","Calendar","Gmail"]},
+ {id:"A4",s:"lead",st:"part",t:"Speed-to-lead",kya:"Website form → Leads table; DFW ZIP aur consent check; baad mein 60 second mein AI call.",kyun:"Jo company pehle call karti hai, aksar wohi kaam le jaati hai.",tools:["Website","n8n","Leads"],note:"Form + checks ban gaye. Outbound AI call Twilio ke baad."},
+ {id:"A5",s:"after",st:"todo",t:"Purane leads ki reactivation calls",kya:"Jo leads book nahi hue the, unhein mahine mein ek baar AI call (sirf ijazat walon ko).",kyun:"Purana database muft ka sona hai; kai log baad mein tayyar ho jaate hain.",tools:["Vapi","Twilio","n8n"],need:"Twilio number + Vapi credits"},
+ {id:"A6",s:"lead",st:"part",t:"Emergency triage",kya:"Emergency form → on-call manager ko foran email + 'I'm on it' button; 5 minute mein jawab na aaye to backup ko. Gas ka zikr ho to 911 ki hidayat.",kyun:"Asli emergency booking slot ka intezar nahi kar sakti.",tools:["n8n","Incidents","Gmail","Vapi transfer"],note:"Ava phone par seedha transfer karti hai. SMS/call paging Twilio ke baad."},
+ {id:"B1",s:"lead",st:"todo",t:"Missed call text-back",kya:"Office ki call miss ho to caller ko foran SMS: 'Sorry, abhi book karein…'",kyun:"Missed call ko 1 minute mein text karne se customer wapas aata hai.",tools:["Twilio","n8n"],need:"Twilio"},
+ {id:"B2",s:"sale",st:"todo",t:"Multi-channel nurture",kya:"Book na karne wale leads ko kuch din tak SMS, email, WhatsApp se yaad dehani.",kyun:"Pehli baat cheet mein 'abhi nahi' ka matlab 'kabhi nahi' nahi hota.",tools:["Twilio","Gmail","n8n"],need:"Twilio (email wala hissa abhi ho sakta hai)"},
+ {id:"B3",s:"book",st:"part",t:"Reminder + reschedule",kya:"Inspection se 24 ghante pehle email; customer book.html se khud time badal sakta hai (phone se tasdeeq).",kyun:"No-show kam, office ki phone calls kam.",tools:["n8n","Calendar","Gmail"],note:"SMS reminder Twilio ke baad."},
+ {id:"B4",s:"sale",st:"part",t:"Proposal follow-up",kya:"Proposal sign na ho to din 2, 5, 10 par emails; 'Stop reminders' ka link; din 5 par estimator ko call ka task.",kyun:"Zyada tar deals follow-up se band hoti hain, pehli meeting se nahi.",tools:["n8n","Proposals","Gmail"],note:"Email-only; SMS aur AI call Twilio ke baad."},
+ {id:"B5",s:"sale",st:"done",t:"Financing follow-up",kya:"Proposal page par 'Ask about financing' → lender ka link email + estimator ko call task + lead par tag.",kyun:"Qeemat sab se bari rukawat hai; financing se 'na' 'haan' ban jaata hai.",tools:["n8n","Proposals","Gmail"],note:"Rate ya approval kabhi nahi batate."},
+ {id:"C1",s:"book",st:"done",t:"Crack photo upload",kya:"Customer upload.html se darar ki photos bhejta hai → Google Drive folder + inspector ko email.",kyun:"Inspector pehle se jaanta hai kya dekhna hai; site visit chhota aur behtar.",tools:["Website","n8n","Drive"]},
+ {id:"C2",s:"book",st:"todo",t:"Property data lookup",kya:"Booking hote hi ghar ki maloomat (saal, size, soil, map) jama kar ke inspector ko.",kyun:"Inspector tayyari ke saath jaata hai, sawal kam.",tools:["n8n","Maps/APIs"],need:"Kuch nahi: agla kaam"},
+ {id:"C3",s:"sale",st:"done",t:"On-site proposal",kya:"Inspector form bharta hai (piers × qeemat, drainage, deposit %) → homeowner ko private proposal page ka link.",kyun:"Proposal usi din, kitchen table par; customer ki garmi thandi nahi hoti.",tools:["n8n Form","Proposals","Gmail"]},
+ {id:"C4",s:"sale",st:"todo",t:"E-signature + deposit",kya:"Proposal page se agreement sign (DocuSeal) aur deposit (Stripe) → job Sold.",kyun:"Kaagaz aur check ka intezar khatam.",tools:["DocuSeal","Stripe","n8n"],need:"DocuSeal + Stripe accounts (test mode)"},
+ {id:"D1",s:"field",st:"todo",t:"Inspector routing",kya:"Shaam 6 baje kal ki inspections ko qareeb qareeb jor kar route; har inspector ko schedule email.",kyun:"Gaari mein kam waqt, din mein zyada inspections.",tools:["n8n","Calendar","Maps"],need:"Kuch nahi"},
+ {id:"D2",s:"field",st:"todo",t:"'Inspector on the way' SMS",kya:"Inspector button dabata hai → customer ko SMS: 'Mike 20 minute mein pohanch rahe hain' + tracking link.",kyun:"Customer ghar par tayyar; 'kab aayenge?' wali calls khatam.",tools:["Twilio","n8n","track.html"],need:"Twilio"},
+ {id:"D3",s:"field",st:"todo",t:"Permit + 811 requests",kya:"Job Sold hote hi city permit aur Texas811 (zameen ke neeche pipes/cables) ki request ka task aur yaad dehani.",kyun:"Khudai se pehle 811 qanoonan zaroori; bhoolne se kaam rukta hai.",tools:["n8n","Jobs","Gmail"],need:"Kuch nahi"},
+ {id:"D4",s:"field",st:"todo",t:"Crew + material alerts",kya:"Permit aur 811 clear → crew ki tareekh, piers ka order, customer ko job date.",kyun:"Crew aur samaan ek saath pohanchte hain; din zaya nahi hota.",tools:["n8n","Jobs","Calendar"],need:"Kuch nahi"},
+ {id:"E1",s:"after",st:"part",t:"Invoice + payment reminders",kya:"Job Completed → agli subah balance ka invoice (total − deposit) + invoice page; din 3, 7, 14 reminders; din 14 par office ko call task.",kyun:"Invoice der se jaaye to paisa der se aata hai; reminders khud jaate hain.",tools:["n8n","Invoices","Gmail"],note:"Card payment Stripe (C4) ke baad; SMS Twilio ke baad."},
+ {id:"E2",s:"after",st:"part",t:"Google review + referral",kya:"Kaam ke agle din SAB ko ek jaisa review link; private feedback seedha owner ko; dost refer karne ka form.",kyun:"Reviews se naye customer aate hain; bura feedback pehle owner tak.",tools:["n8n","Jobs","Gmail"],note:"Rating dekh kar route nahi karte (Google policy). SMS Twilio ke baad."},
+ {id:"E3",s:"after",st:"done",t:"Warranty certificate",kya:"Final payment ka tick → numbered lifetime warranty PDF (Drive) + customer ko email + invoice Paid.",kyun:"Ghar bikne par warranty transfer hoti hai; cert number record mein rehta hai.",tools:["n8n Form","Drive","Gmail"]},
+ {id:"E4",s:"after",st:"part",t:"Saalana maintenance reminder",kya:"Customer mahina chunta hai; 14 din pehle email + 'Request my visit' button.",kyun:"Drainage theek rahe to foundation aur warranty mehfooz; company ko har saal kaam.",tools:["Website","n8n","Gmail"],note:"SMS Twilio ke baad."}
+];
+const L = {done:"BAN GAYI", part:"BAN GAYI · SMS BAAD MEIN", todo:"BAQI"};
+const C = {done:"s-done", part:"s-part", todo:"s-todo"};
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let stage = null, filt = "all";
+
+// journey stages
+const track = document.getElementById("track");
+S.forEach((s, i) => {
+  const list = A.filter(a => a.s === s.k), done = list.filter(a => a.st !== "todo").length;
+  const b = document.createElement("button");
+  b.className = "stage"; b.setAttribute("aria-pressed", "false"); b.dataset.k = s.k;
+  b.innerHTML = `<span class="knob">${i + 1}</span><b>${s.n}</b><small>${s.d}</small><span class="mini">${done}/${list.length} ban gayi</span>`;
+  b.addEventListener("click", () => { stage = stage === s.k ? null : s.k; render(); });
+  track.appendChild(b);
+});
+
+// cards
+const grid = document.getElementById("grid");
+A.forEach((a, i) => {
+  const el = document.createElement("article");
+  el.className = "card"; el.style.setProperty("--i", i); el.dataset.s = a.s; el.dataset.st = a.st;
+  el.dataset.blocked = a.need && a.need !== "Kuch nahi" && a.need !== "Kuch nahi: agla kaam" ? "1" : "0";
+  el.innerHTML = `<div class="card-top"><span class="id">${a.id}</span><span class="status ${C[a.st]}">${L[a.st]}</span></div>
+    <h3>${esc(a.t)}</h3>
+    <dl>
+      <div class="row"><dt>Kya</dt><dd>${esc(a.kya)}</dd></div>
+      <div class="row"><dt>Kyun</dt><dd>${esc(a.kyun)}</dd></div>
+    </dl>
+    <div class="tools">${a.tools.map(t => `<span class="tool">${esc(t)}</span>`).join("")}</div>
+    ${a.need ? `<p class="need"><b>Chahiye:</b> ${esc(a.need)}</p>` : ""}
+    ${a.note ? `<p class="note">${esc(a.note)}</p>` : ""}`;
+  grid.appendChild(el);
+});
+
+function render() {
+  let n = 0;
+  grid.querySelectorAll(".card").forEach(c => {
+    const okStage = !stage || c.dataset.s === stage;
+    const okF = filt === "all" || (filt === "done" && c.dataset.st !== "todo") ||
+      (filt === "now" && c.dataset.st === "todo" && c.dataset.blocked === "0") ||
+      (filt === "blocked" && c.dataset.st === "todo" && c.dataset.blocked === "1");
+    c.hidden = !(okStage && okF); if (!c.hidden) n++;
+  });
+  track.querySelectorAll(".stage").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === stage)));
+  document.querySelectorAll(".chip").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === filt)));
+  const sName = stage ? " · " + S.find(s => s.k === stage).n : "";
+  document.getElementById("count").textContent = n + " dikh rahi hain" + sName;
+}
+document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { filt = b.dataset.f; render(); }));
+render();
+
+// glossary
+const ic = {
+  web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>',
+  flow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 12h4l5-5M11.5 12l5 5"/></svg>',
+  voice:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  table:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></svg>',
+  hook:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 20V9a6 6 0 0 1 12 0"/><path d="M18 9v3"/><circle cx="18" cy="15" r="2.5"/></svg>',
+  mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg>',
+  sms:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>'
+};
+const G = [
+  {i:"web",t:"Website (GitHub Pages)",p:"Customer ke saamne wale pages: form, booking, photos, proposal, invoice, review, maintenance.",l:"Dukaan ka counter: customer yahan aata hai."},
+  {i:"flow",t:"n8n",p:"Workflow engine. Har automation ek workflow hai: trigger → check → save → email.",l:"Factory ki conveyor belt: har maal ek tay raste se guzarta hai."},
+  {i:"voice",t:"Vapi · Ava",p:"AI voice agent. Phone par baat karti hai aur n8n ke tools (availability, booking, lookup, FAQ, transfer) istemal karti hai.",l:"Receptionist jo kabhi chhutti nahi karti."},
+  {i:"table",t:"n8n Data tables (CRM)",p:"Leads, Appointments, Calls, Proposals, Jobs, Invoices, Incidents, Maintenance: 8 tables.",l:"Office ki register-files, magar khud update hoti hain."},
+  {i:"hook",t:"Webhook",p:"Ek URL jahan website ya Vapi data bhejte hain, jaise abc/new-lead. Wahan se workflow shuru hota hai.",l:"Darwaze ki ghanti: bajti hai to andar koi kaam shuru."},
+  {i:"mail",t:"Gmail · Calendar · Drive",p:"Emails, inspection ke calendar events, photos aur warranty PDFs.",l:"Daak khana, diary aur almari."},
+  {i:"key",t:"Private key links (k=…)",p:"Proposal, invoice, review links mein 32 akshar ki random key. Ghalat key = kuch nahi dikhta.",l:"Locker ki chaabi: sirf jis ke paas link hai wohi khole."},
+  {i:"sms",t:"Twilio (abhi baqi)",p:"US phone number se SMS aur outbound calls. Aane ke baad 4 nayi automations aur 6 mein SMS.",l:"Office ka doosra phone, jo abhi lagna hai."}
+];
+document.getElementById("glossary").innerHTML = G.map(g =>
+  `<div class="term"><span class="ico">${ic[g.i]}</span><h3>${g.t}</h3><p>${g.p}</p><p class="like">${g.l}</p></div>`).join("");
+
+// story
+const CH1 = [
+  {w:"Agast · raat 10:40",h:"Darwaza band nahi hota",p:"Garland, Texas. Do mahine ki garmi ke baad clay mitti sikur gayi. Daniel ke kitchen ki deewar par seedhi darar, aur bedroom ka darwaza atakne laga. Office band hai, magar woh call karta hai.",tag:"A1 Ava"},
+  {w:"10:41",h:"Ava phone uthati hai",p:"Ava poochhti hai: ghar aap ka hai? ZIP? kya dikh raha hai? Phir khali slot batati hai, address digit by digit sunati hai, email spell karti hai aur booking kar deti hai. Daniel ka score: Hot.",tag:"A2 · A3"},
+  {w:"10:43",h:"Confirmation aur photos",p:"Email mein inspection ka waqt aur ek link. Daniel darar ki teen photos bhejta hai. Inspector ko subah tak folder aur note mil jaata hai.",tag:"C1"},
+  {w:"1 din pehle",h:"Yaad dehani",p:"24 ghante pehle email. Daniel ka plan badla to usne book.html se khud waqt badal diya, kisi ko call kiye baghair.",tag:"B3"},
+  {w:"Inspection ka din",h:"Kitchen table par proposal",p:"Inspector ne 12 piers aur drainage likhe, form bhara, aur Daniel ke phone par usi waqt proposal ka private link aa gaya: $8,800, deposit $2,200.",tag:"C3"},
+  {w:"Agle 5 din",h:"Sawal aur financing",p:"Daniel ne page par sawal poochha aur 'Ask about financing' dabaya. Lender ka link aaya, estimator ne call kiya. Rate kisi ne nahi bataya, sirf lender ne.",tag:"B4 · B5"},
+  {w:"Kaam ke baad",h:"Invoice, warranty, review",p:"Job complete. Agli subah $6,600 ka invoice. Payment hote hi numbered lifetime warranty ki PDF aayi. Phir wahi Google review link jo har customer ko jaata hai.",tag:"E1 · E3 · E2"},
+  {w:"Har saal March",h:"Maintenance ki yaad",p:"Daniel ne yearly check ke liye March chuna tha. Har saal 14 din pehle email: 'Request my visit'.",tag:"E4"},
+  {w:"7 saal baad",h:"Ghar bikta hai",p:"Naye maalik ko certificate number milta hai. 90 din mein register, aur warranty unke naam. ABC ke records mein sab maujood.",tag:"E3 cert"}
+];
+const CH2 = [
+  {w:"Hafta 1",h:"Pehle dukaan, phir machine",p:"Ek saada website aur ek form. Form ka data n8n ke webhook tak, phir Leads table mein. Pehla 'ghar ka pier'.",tag:"T1–T2"},
+  {w:"Hafta 1–2",h:"Ava ko awaaz di",p:"Vapi par Ava bani. n8n mein uske tools: availability check, booking, purane customer ki pehchaan, FAQ. Phir asli phone number aur emergency transfer.",tag:"T3–T9"},
+  {w:"Hafta 2",h:"Insan wali ghaltiyan",p:"Phone test mein speech-to-text ne '412 Elm' ko '41 ERM' suna. Hal: booking se pehle address digit by digit read-back, owner ka sawal, email spell. Ek ek qadam per turn.",tag:"Ava prompt"},
+  {w:"Hafta 2–3",h:"Paisa aur kaagaz",p:"Reminders, reschedule, photos, proposal page, follow-ups, reviews. Har workflow: banao → curl se test → browser test → publish → TASKS.md mein likho.",tag:"T10–T17"},
+  {w:"Hafta 3",h:"Rukawatein jo sikhati hain",p:"Vapi MCP sirf OAuth se chala. n8n SDK helper functions nahi maanta. Drive credential ko HTTP node ki ijazat chahiye thi. Har rukawat TASKS mein note hui.",tag:"Lessons"},
+  {w:"Ab",h:"14 pier lag gaye",p:"23 mein se 14 automations live. Baqi 4 abhi, 1 Stripe ke saath, 4 Twilio ke saath. Phir export, demo video, portfolio.",tag:"Roadmap"}
+];
+const chap = (id, arr) => document.getElementById(id).innerHTML = arr.map(c =>
+  `<div class="chapter"><div class="when">${c.w}</div><div><h3>${c.h}</h3><p>${c.p}</p><span class="tag">${c.tag}</span></div></div>`).join("");
+chap("ch1", CH1); chap("ch2", CH2);
+
+// count-up (final value is already in the markup, so the still frame is correct)
+(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const el = document.getElementById("count-up"); let v = 0;
+  const tick = () => { v++; el.textContent = v; if (v < 14) setTimeout(tick, 90); };
+  el.textContent = "0"; setTimeout(tick, 350);
+})();
+</script>
