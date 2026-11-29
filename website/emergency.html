@@ -43,7 +43,7 @@
     <label class="consent"><input type="checkbox" name="consent_ai_call" required><span>I agree to be called back at this number, including by an AI assistant or automated technology.</span></label>
     <button class="btn btn-danger" type="submit" style="width:100%;margin-top:14px">Send urgent request</button>
     <div class="form-msg" role="status"></div>
-    <p class="note">n8n pages the on-call manager by SMS and call, then escalates to the backup if there's no answer in 5 minutes.</p>
+    <p class="note">n8n pages the on-call manager right away (email now; SMS and call once Twilio is connected), then alerts the backup if nobody confirms within 5 minutes.</p>
   </form>
 </div></section>
 <footer id="site-footer"></footer>
@@ -52,6 +52,15 @@
   const B = ABC_CONFIG.BUSINESS; const c = document.getElementById("call"); c.href = "tel:" + B.phoneE164; c.textContent = "📞 " + B.phoneDisplay;
   ABC.bindForm("emg-form", "emergency", {
     success: "✅ Urgent request sent. The on-call manager is being paged now.",
+    onSuccess: (_, r) => {   // n8n [A6] Emergency Request replies { ok, message }
+      const msg = document.querySelector("#emg-form .form-msg");
+      const d = r && r.data && typeof r.data === "object" ? r.data : null;
+      if (d && d.message) {
+        msg.textContent = (d.ok ? "✅ " : "⚠️ ") + d.message;
+        msg.className = "form-msg " + (d.ok ? "ok" : "err");
+      }
+      if (!d || d.ok) document.getElementById("emg-form").reset();
+    },
     transform: d => ({ ...d, priority: d.danger ? "P0" : "P1", source: "website-emergency" })
   });
 </script>
