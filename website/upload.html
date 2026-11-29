@@ -52,6 +52,8 @@
   const files = document.getElementById("files"), prev = document.getElementById("preview");
   files.addEventListener("change", () => {
     if (files.files.length > 10) { alert("Please choose up to 10 files."); files.value = ""; }
+    const mb = [...files.files].reduce((s, f) => s + f.size, 0) / 1048576;
+    if (mb > 15) { alert("These files are " + mb.toFixed(1) + " MB. Please keep the total under 15 MB (fewer or shorter videos)."); files.value = ""; }
     prev.innerHTML = "";
     [...files.files].forEach(f => {
       const el = f.type.startsWith("image/") ? Object.assign(document.createElement("img"), { src: URL.createObjectURL(f) })
@@ -63,7 +65,19 @@
   ABC.bindForm("media-form", "inspectionMedia", {
     success: "✅ Uploaded. Your inspector will review these before arriving.",
     transform: d => ({ ...d, locations: [].concat(d.locations || []) }),
-    onSuccess: (_, __) => { document.getElementById("media-form").reset(); prev.innerHTML = ""; }
+    onSuccess: (_, r) => {   // n8n [C1] Crack Photo Upload replies { ok, message }
+      const msg = document.querySelector("#media-form .form-msg");
+      const d = r && r.data && typeof r.data === "object" ? r.data : null;
+      if (d && d.message) {
+        msg.textContent = (d.ok ? "✅ " : "⚠️ ") + d.message;
+        msg.className = "form-msg " + (d.ok ? "ok" : "err");
+      }
+      if (!d || d.ok) {
+        const appt = document.getElementById("appointmentId").value;
+        document.getElementById("media-form").reset(); prev.innerHTML = "";
+        document.getElementById("appointmentId").value = appt;
+      }
+    }
   });
 </script>
 </body>
