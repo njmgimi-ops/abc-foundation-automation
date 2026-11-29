@@ -12,7 +12,8 @@
   Google's Maps content policy does not allow businesses to "selectively solicit positive reviews".
   So EVERY customer sees the same Google review button, whatever rating they give.
   Private feedback is a separate, optional form. It is NOT a gate.
-  Link from SMS: review.html?job=J-5502&name=Daniel
+  Link from the [E2] Review Request email: review.html?job=J-261129-ABCD&k=<private key>&name=Daniel
+  n8n [E2] Feedback & Referral checks the key and replies { ok, message }.
 -->
 <div class="page-head"><div class="container"><h1 id="h">Thank you for choosing ABC!</h1><p>Your honest review helps other Dallas homeowners, and it helps us improve.</p></div></div>
 <section><div class="container grid-2">
@@ -44,19 +45,27 @@
 <footer id="site-footer"></footer>
 <script src="assets/config.js"></script><script src="assets/app.js"></script>
 <script>
-  const B = ABC_CONFIG.BUSINESS, job = ABC.qs("job", "J-DEMO"), nm = ABC.qs("name");
+  const B = ABC_CONFIG.BUSINESS, job = ABC.qs("job", "J-DEMO"), nm = ABC.qs("name"), k = ABC.qs("k");
   if (nm) document.getElementById("h").textContent = `Thank you, ${nm}!`;
   const g = document.getElementById("g"); g.href = B.googleReviewUrl;
-  g.addEventListener("click", () => ABC.send("review", { jobId: job, action: "google_review_clicked" }));
+  g.addEventListener("click", () => ABC.send("review", { jobId: job, k, action: "google_review_clicked" }));
+  // n8n replies { ok, message }: show its message, keep the form filled when ok is false
+  const replyHandler = (formId, after) => (_, r) => {
+    const msg = document.querySelector("#" + formId + " .form-msg");
+    const d = r && r.data && typeof r.data === "object" ? r.data : null;
+    if (d && d.message) { msg.textContent = (d.ok ? "✅ " : "⚠️ ") + d.message; msg.className = "form-msg " + (d.ok ? "ok" : "err"); }
+    if (!d || d.ok) { document.getElementById(formId).reset(); if (after) after(); }
+  };
   const stars = document.getElementById("stars"), rating = document.getElementById("rating");
   for (let i = 1; i <= 5; i++) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = "★"; b.setAttribute("aria-label", i + " stars");
     b.onclick = () => { rating.value = i; [...stars.children].forEach((s, j) => s.classList.toggle("on", j < i)); };
     stars.appendChild(b);
   }
-  ABC.bindForm("fb-form", "review", { success: "✅ Thanks. The owner will read this today.", transform: d => ({ ...d, jobId: job, action: "private_feedback", rating: d.rating ? +d.rating : null }),
-    onSuccess: () => { document.getElementById("fb-form").reset(); [...stars.children].forEach(s => s.classList.remove("on")); } });
-  ABC.bindForm("ref-form", "referral", { success: "✅ Thank you! We'll reach out to them politely.", transform: d => ({ ...d, referredByJob: job }) });
+  ABC.bindForm("fb-form", "review", { success: "✅ Thanks. The owner will read this today.", transform: d => ({ ...d, jobId: job, k, action: "private_feedback", rating: d.rating ? +d.rating : null }),
+    onSuccess: replyHandler("fb-form", () => { rating.value = ""; [...stars.children].forEach(s => s.classList.remove("on")); }) });
+  ABC.bindForm("ref-form", "referral", { success: "✅ Thank you! We'll reach out to them politely.", transform: d => ({ ...d, referredByJob: job, k }),
+    onSuccess: replyHandler("ref-form") });
 </script>
 </body>
 </html>
