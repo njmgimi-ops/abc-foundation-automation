@@ -40,6 +40,7 @@ window.ABC_CONFIG = {
     inspectionMedia:"abc/inspection-media",   // C1 — crack photos/videos upload
     appointment:    "abc/appointment",        // A3/B3 — book or reschedule
     proposal:       "abc/proposal-action",    // C3/C4 — accept / ask question
+    proposalData:   "abc/proposal-data",      // C3 — GET ?id=&k= loads the proposal for proposal.html
     financing:      "abc/financing-interest", // B5
     review:         "abc/review-feedback",    // E2 — private feedback (never gates the Google link)
     referral:       "abc/referral",           // E2
