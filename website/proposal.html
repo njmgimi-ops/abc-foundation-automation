@@ -128,7 +128,7 @@
   $("fin").onclick = async () => {
     if (!base) return;
     const r = await ABC.send("financing", { ...base, preferredContact: "sms" });
-    say(r, "Your estimator will text you financing options within 1 business day.");
+    say(r, "Thanks! Your estimator will contact you about financing within 1 business day.");
   };
   const qt = $("qtext");
   $("q").onclick = async () => {
