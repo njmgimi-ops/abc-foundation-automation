@@ -27,6 +27,8 @@ when you need relations. Create ONE spreadsheet with these tabs and header rows 
 ## Appointments
 appointment_id · lead_id · phone · address · slot_start · slot_end · calendar_event_id · inspector · status (Booked/Rescheduled/Cancelled/Done/No-show) · media_folder_url · property_year_built · property_sqft · reminder_24h_sent · reminder_2h_sent
 
+C2 property columns (n8n data table): property_status (OK / Partial - soil missing / Manual lookup - address not matched) · property_matched_address · property_county · property_lat · property_lon · soil_name · soil_shrink_swell (Low/Moderate/High/Very high, from USDA LEP %) · flood_zone · property_cad_url · property_map_url · property_looked_up_at. Year built and sq ft stay manual (no free API; the briefing links the county appraisal district).
+
 ## Proposals
 proposal_id · appointment_id · lead_id · items_json · total · deposit · docuseal_submission_id · sign_url · stripe_payment_link · status (Sent/Signed/Deposit Paid/Declined) · sent_at · signed_at · paid_at · followup_step
 

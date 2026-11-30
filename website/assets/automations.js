@@ -196,15 +196,16 @@ window.ABC_AUTOMATIONS = [
   {
     id: "C2", cat: "Pre-Inspection & Sales Ops", title: "Automated Property Data Lookup", phase: 3, level: "Intermediate",
     problem: "Estimators manually look up year built, square footage and foundation type before each visit.",
-    trigger: "New appointment booked (A3)",
+    trigger: "New appointment booked (A3 calls it), or POST abc/property-lookup",
     flow: [
-      "HTTP Request → ATTOM Property API /property/detail?address1=…&address2=…",
-      "Set node: extract yearBuilt, livingSqft, lotSize, stories, foundation (if available)",
-      "Sheets: write to appointment row. Add to the inspector's briefing email",
-      "Fallback when no match: flag 'manual lookup'"
+      "HTTP Request → US Census Geocoder: address → lat/lon, county (free, no key)",
+      "HTTP Request → USDA Soil Data Access: soil map unit + shrink-swell (LEP %) — expansive clay risk",
+      "HTTP Request → FEMA flood zone (NFHL layer)",
+      "Save on the Appointments row + email the inspector a briefing with map, Street View and county appraisal links",
+      "Fallback when no match: flag 'manual lookup' (year built / sq ft stay a manual appraisal-district lookup)"
     ],
     vapi: "—",
-    tools: ["n8n", "ATTOM API (paid, has trial)", "Google Sheets"],
+    tools: ["n8n", "US Census Geocoder", "USDA Soil Data Access", "FEMA NFHL", "Gmail"],
     webhook: "labEvent",
     sample: { event: "property.lookup", appointmentId: "APT-2041", address1: "412 Elm St", address2: "Garland, TX 75040" }
   },
