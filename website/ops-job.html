@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Job Permits & 811 | ABC Foundation Repair</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header id="site-header"></header>
+<!--
+  Automation D3 (office use).
+  n8n [D3] Permit & 811 emails the permit coordinator a private link  ops-job.html?job=J-...&k=<ops key>.
+  This page loads the job (GET abc/job-compliance-data) and records each step (POST abc/job-compliance).
+  When the 811 ticket, the utility check and the city permit are all done, the job becomes "Ready to schedule" (D4).
+-->
+<div class="page-head"><div class="container">
+  <p class="eyebrow" id="jid">Job</p>
+  <h1 id="jtitle">Loading the job…</h1>
+  <p id="jaddr"></p>
+</div></div>
+
+<section id="job-body" hidden><div class="container grid-2">
+  <div>
+    <div class="card">
+      <h3 id="state-title">Before crew scheduling</h3>
+      <ol id="steps" style="padding-left:18px;line-height:1.5"></ol>
+      <p class="note" id="jmeta"></p>
+    </div>
+    <div class="alert alert-amber" style="margin-top:16px">Never dig without a valid Texas811 ticket and marks on site. Texas: notify at least 2 business days (weekends and holidays not counted) before digging.</div>
+  </div>
+  <div id="forms">
+    <form class="card form-card" id="f811">
+      <h3>1. Texas811 ticket</h3>
+      <p class="muted">Open it at <a href="https://www.texas811.org" target="_blank" rel="noopener">texas811.org</a> or dial 811, then save the ticket number here.</p>
+      <div class="row2">
+        <div><label>Ticket number</label><input name="ticket" required minlength="5" inputmode="numeric"></div>
+        <div><label>When was it opened? (Dallas time)</label><input name="calledAt" type="datetime-local"></div>
+      </div>
+      <button class="btn btn-dark" type="submit" style="margin-top:10px">Save ticket</button>
+      <div class="form-msg" role="status"></div>
+    </form>
+    <form class="card form-card" id="futilities" style="margin-top:16px">
+      <h3>2. Utilities marked</h3>
+      <p class="muted">After the legal start time, check the ticket: every utility responded and the marks are on site.</p>
+      <label class="consent"><input type="checkbox" name="confirm" value="true" required><span>Every utility on the ticket responded and the marks are on site.</span></label>
+      <button class="btn btn-dark" type="submit" style="margin-top:10px">Confirm utilities</button>
+      <div class="form-msg" role="status"></div>
+    </form>
+    <form class="card form-card" id="fpermit" style="margin-top:16px">
+      <h3 id="permit-title">3. City permit</h3>
+      <p class="muted">Save the permit number once the city approves it.</p>
+      <label>Permit number</label><input name="permitNumber" required minlength="3">
+      <button class="btn btn-dark" type="submit" style="margin-top:10px">Save permit</button>
+      <div class="form-msg" role="status"></div>
+    </form>
+  </div>
+</div></section>
+<footer id="site-footer"></footer>
+<script src="assets/config.js"></script><script src="assets/app.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => ABC.escapeHtml(String(s == null ? "" : s));
+  const job = ABC.qs("job"), k = ABC.qs("k");
+  const forms = { "811": "f811", utilities: "futilities", permit: "fpermit" };
+
+  function showError(text) { $("jtitle").textContent = "Job not found"; $("jaddr").textContent = text; $("job-body").hidden = true; }
+
+  function render(j) {
+    $("jid").textContent = "Job " + j.job_id + " · " + (j.status || "");
+    $("jtitle").textContent = j.ready ? "✅ Ready for crew scheduling" : "Permits & 811 for " + (j.name || "this job");
+    $("jaddr").textContent = j.address || "";
+    $("state-title").textContent = j.ready ? "All steps done" : "Before crew scheduling";
+    $("steps").innerHTML = (j.steps || []).map(s =>
+      `<li><strong>${s.done ? "✅" : "⬜"} ${esc(s.label)}</strong><br><span class="muted">${esc(s.detail)}</span></li>`).join("");
+    $("jmeta").textContent = "Planned dig date: " + (j.planned_dig_date || "not set") + (j.work_done ? " · " + j.work_done : "");
+    $("permit-title").textContent = "3. City permit" + (j.city ? " (" + j.city + ")" : "");
+    (j.steps || []).forEach(s => { const f = $(forms[s.key]); if (f) f.hidden = s.done || j.ready; });
+    $("job-body").hidden = false;
+  }
+
+  async function load() {
+    try {
+      const d = await (await fetch(ABC.webhookUrl("jobComplianceData") + "?job=" + encodeURIComponent(job) + "&k=" + encodeURIComponent(k))).json();
+      if (d && d.ok && d.job) render(d.job); else showError((d && d.message) || "This job link is not valid.");
+    } catch (e) { showError("Could not load the job. Try again in a minute."); }
+  }
+
+  Object.entries(forms).forEach(([step, id]) => {
+    const form = $(id);
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const msg = form.querySelector(".form-msg"), btn = form.querySelector("button");
+      const data = { job, k, step };
+      new FormData(form).forEach((v, key) => { if (v !== "") data[key] = v; });
+      btn.disabled = true; msg.textContent = "Saving…"; msg.className = "form-msg";
+      const r = await ABC.send("jobCompliance", data);
+      btn.disabled = false;
+      const d = r && r.data;
+      if (d && typeof d === "object") { msg.textContent = (d.ok ? "✅ " : "⚠️ ") + d.message; msg.className = "form-msg " + (d.ok ? "ok" : "err"); }
+      else { msg.textContent = "⚠️ Could not save. Try again."; msg.className = "form-msg err"; }
+      if (d && d.ok) setTimeout(load, 600);
+    });
+  });
+
+  if (!job || !k) showError("Open the job link from the permit email."); else load();
+</script>
+</body>
+</html>

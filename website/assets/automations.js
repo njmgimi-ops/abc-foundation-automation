@@ -275,15 +275,15 @@ window.ABC_AUTOMATIONS = [
     problem: "Digging without an 811 ticket breaks Texas law and is dangerous. Missed permits delay jobs.",
     trigger: "Job status = Sold (C4)",
     flow: [
-      "Create task 'Open Texas811 ticket' with the address prefilled (online ticket or dial 811)",
-      "Wait at least 2 business days (weekends/holidays excluded) before the dig date, then check that all utilities responded",
-      "Permit checklist for the city (Dallas, Garland…) → task + email to the permit coordinator with the job packet",
-      "Block crew scheduling (D4) until both are done"
+      "Job sold: Jobs row → status Permitting, city read from the address, private job page link for the office",
+      "Email the permit coordinator: 811 window (2 to 14 days before digging, weekends/holidays skipped), city permit task, job packet",
+      "Job page: save the 811 ticket (legal start = +2 business days), confirm utilities marked after that, save the permit number",
+      "All 3 done → status 'Ready to schedule' (D4 gate) + email. Every morning 8 AM: digest of jobs still waiting, dig dates at risk first"
     ],
     vapi: "—",
-    tools: ["n8n", "Google Sheets/Tasks", "Gmail"],
-    webhook: "labEvent",
-    sample: { event: "job.sold", jobId: "J-5502", address: "412 Elm St, Garland, TX 75040", plannedDigDate: "2026-11-25" }
+    tools: ["n8n", "Data tables", "Gmail", "Website job page"],
+    webhook: "jobSold",
+    sample: { jobId: "J-LAB-5502", name: "Lab Test Customer", phone: "+12145550123", address: "412 Elm St, Garland, TX 75040", plannedDigDate: "2026-12-15", workDone: "8 steel push piers", isTest: true }
   },
   {
     id: "D4", cat: "Field & Dispatch", title: "Crew Scheduling & Material Ordering Alerts", phase: 5, level: "Advanced",

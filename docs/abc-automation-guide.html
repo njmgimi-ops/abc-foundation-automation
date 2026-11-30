@@ -85,7 +85,7 @@ p{margin:0}
 .ring circle{fill:none;stroke-width:10}
 .ring .bg{stroke:var(--line)}
 .ring .fg{stroke:var(--pier);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;
-  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 16 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
+  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 17 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
 @keyframes fill{from{stroke-dashoffset:251.3}}
 .ring text{fill:var(--ink);font:800 22px var(--f-display);text-anchor:middle}
 .ring .small{font:500 9px var(--f-mono);fill:var(--muted)}
@@ -219,16 +219,16 @@ footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
     <p class="eyebrow">Study guide · ABC Foundation Repair · Dallas, TX</p>
     <h1>Ek foundation company ka <em>poora system</em>, ek naqshe par</h1>
     <p class="lead">Yeh page samjhata hai ke humne kya banaya, har automation ka maqsad kya hai, wo customer aur company ki kaise madad karti hai, aur kya baqi hai. Aakhir mein ek kahani hai jo sab ko jor kar dikhati hai.</p>
-    <div class="ring-card" role="img" aria-label="23 mein se 16 automations ban chuki hain">
+    <div class="ring-card" role="img" aria-label="23 mein se 17 automations ban chuki hain">
       <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="bg" cx="50" cy="50" r="40"/>
         <circle class="fg" cx="50" cy="50" r="40"/>
-        <text x="50" y="52"><tspan id="count-up">16</tspan>/23</text>
+        <text x="50" y="52"><tspan id="count-up">17</tspan>/23</text>
         <text class="small" x="50" y="66">automations</text>
       </svg>
       <div class="legend">
-        <span><i class="dot" style="background:var(--ok)"></i><b>16 ban chuki</b> (kuch abhi sirf email par)</span>
-        <span><i class="dot" style="background:var(--todo)"></i><b>7 baqi</b>: 2 abhi ho sakti hain, 5 ko Twilio ya Stripe chahiye</span>
+        <span><i class="dot" style="background:var(--ok)"></i><b>17 ban chuki</b> (kuch abhi sirf email par)</span>
+        <span><i class="dot" style="background:var(--todo)"></i><b>6 baqi</b>: 1 abhi ho sakti hai, 5 ko Twilio ya Stripe chahiye</span>
       </div>
     </div>
     <div class="stats">
@@ -359,12 +359,12 @@ footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
 <section id="next"><div class="wrap">
   <div class="head">
     <p class="eyebrow">5 · Aage kya</p>
-    <h2>Baqi 7 automations, 3 qatar mein</h2>
+    <h2>Baqi 6 automations, 3 qatar mein</h2>
   </div>
   <div class="lanes">
     <div class="lane">
-      <h3><i class="dot" style="background:var(--ok)"></i>Abhi ho sakti hain (2)</h3>
-      <ul><li><b>D3</b> Permit + 811</li><li><b>D4</b> Crew + material alerts</li></ul>
+      <h3><i class="dot" style="background:var(--ok)"></i>Abhi ho sakti hai (1)</h3>
+      <ul><li><b>D4</b> Crew + material alerts</li></ul>
       <p class="why">Koi naya account nahi chahiye. Sirf n8n, Google aur maujooda tables.</p>
     </div>
     <div class="lane">
@@ -423,7 +423,7 @@ const A = [
  {id:"C4",s:"sale",st:"todo",t:"E-signature + deposit",kya:"Proposal page se agreement sign (DocuSeal) aur deposit (Stripe) → job Sold.",kyun:"Kaagaz aur check ka intezar khatam.",tools:["DocuSeal","Stripe","n8n"],need:"DocuSeal + Stripe accounts (test mode)"},
  {id:"D1",s:"field",st:"done",t:"Inspector routing",kya:"Shaam 6 baje kal ki inspections waqt ki tarteeb mein: har stop ka faasla aur drive time, mitti/flood ki tayyari, photos ka link aur poore din ka Google Maps route; waqt kam ho to warning.",kyun:"Inspector din shuru hone se pehle sab jaanta hai; tight slots pehle pakre jaate hain.",tools:["n8n","Appointments","Gmail","Maps link"],note:"Abhi ek inspector; zyada inspectors aur asli drive times baad mein."},
  {id:"D2",s:"field",st:"todo",t:"'Inspector on the way' SMS",kya:"Inspector button dabata hai → customer ko SMS: 'Mike 20 minute mein pohanch rahe hain' + tracking link.",kyun:"Customer ghar par tayyar; 'kab aayenge?' wali calls khatam.",tools:["Twilio","n8n","track.html"],need:"Twilio"},
- {id:"D3",s:"field",st:"todo",t:"Permit + 811 requests",kya:"Job Sold hote hi city permit aur Texas811 (zameen ke neeche pipes/cables) ki request ka task aur yaad dehani.",kyun:"Khudai se pehle 811 qanoonan zaroori; bhoolne se kaam rukta hai.",tools:["n8n","Jobs","Gmail"],need:"Kuch nahi"},
+ {id:"D3",s:"field",st:"done",t:"Permit + 811 requests",kya:"Job Sold hote hi permit coordinator ko email: 811 ticket kab kholna hai (khudai se 2 se 14 din pehle, weekend/chutti nahi ginti), city permit ka kaam. Office job page par ticket, utilities aur permit number save karta hai; teeno ho jayein to job Ready to schedule.",kyun:"Khudai se pehle 811 qanoonan zaroori; system bhoolne nahi deta aur har subah yaad dilata hai.",tools:["n8n","Jobs","Gmail","Job page"],note:"Texas811 ka koi free API nahi; ticket haath se kholna hai, system waqt ka hisaab rakhta hai."},
  {id:"D4",s:"field",st:"todo",t:"Crew + material alerts",kya:"Permit aur 811 clear → crew ki tareekh, piers ka order, customer ko job date.",kyun:"Crew aur samaan ek saath pohanchte hain; din zaya nahi hota.",tools:["n8n","Jobs","Calendar"],need:"Kuch nahi"},
  {id:"E1",s:"after",st:"part",t:"Invoice + payment reminders",kya:"Job Completed → agli subah balance ka invoice (total − deposit) + invoice page; din 3, 7, 14 reminders; din 14 par office ko call task.",kyun:"Invoice der se jaaye to paisa der se aata hai; reminders khud jaate hain.",tools:["n8n","Invoices","Gmail"],note:"Card payment Stripe (C4) ke baad; SMS Twilio ke baad."},
  {id:"E2",s:"after",st:"part",t:"Google review + referral",kya:"Kaam ke agle din SAB ko ek jaisa review link; private feedback seedha owner ko; dost refer karne ka form.",kyun:"Reviews se naye customer aate hain; bura feedback pehle owner tak.",tools:["n8n","Jobs","Gmail"],note:"Rating dekh kar route nahi karte (Google policy). SMS Twilio ke baad."},
@@ -523,7 +523,7 @@ const CH2 = [
   {w:"Hafta 2",h:"Insan wali ghaltiyan",p:"Phone test mein speech-to-text ne '412 Elm' ko '41 ERM' suna. Hal: booking se pehle address digit by digit read-back, owner ka sawal, email spell. Ek ek qadam per turn.",tag:"Ava prompt"},
   {w:"Hafta 2–3",h:"Paisa aur kaagaz",p:"Reminders, reschedule, photos, proposal page, follow-ups, reviews. Har workflow: banao → curl se test → browser test → publish → TASKS.md mein likho.",tag:"T10–T17"},
   {w:"Hafta 3",h:"Rukawatein jo sikhati hain",p:"Vapi MCP sirf OAuth se chala. n8n SDK helper functions nahi maanta. Drive credential ko HTTP node ki ijazat chahiye thi. Har rukawat TASKS mein note hui.",tag:"Lessons"},
-  {w:"Ab",h:"16 pier lag gaye",p:"23 mein se 16 automations live. Baqi 2 abhi, 1 Stripe ke saath, 4 Twilio ke saath. Phir export, demo video, portfolio.",tag:"Roadmap"}
+  {w:"Ab",h:"17 pier lag gaye",p:"23 mein se 17 automations live. Baqi 1 abhi, 1 Stripe ke saath, 4 Twilio ke saath. Phir export, demo video, portfolio.",tag:"Roadmap"}
 ];
 const chap = (id, arr) => document.getElementById(id).innerHTML = arr.map(c =>
   `<div class="chapter"><div class="when">${c.w}</div><div><h3>${c.h}</h3><p>${c.p}</p><span class="tag">${c.tag}</span></div></div>`).join("");
@@ -533,7 +533,7 @@ chap("ch1", CH1); chap("ch2", CH2);
 (() => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const el = document.getElementById("count-up"); let v = 0;
-  const tick = () => { v++; el.textContent = v; if (v < 16) setTimeout(tick, 90); };
+  const tick = () => { v++; el.textContent = v; if (v < 17) setTimeout(tick, 90); };
   el.textContent = "0"; setTimeout(tick, 350);
 })();
 </script>

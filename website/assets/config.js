@@ -46,6 +46,9 @@ window.ABC_CONFIG = {
     review:         "abc/review-feedback",    // E2 — private feedback (never gates the Google link)
     referral:       "abc/referral",           // E2
     maintenance:    "abc/maintenance-signup", // E4
+    jobSold:        "abc/job-sold",           // D3 — job sold → permit + 811 tasks
+    jobCompliance:  "abc/job-compliance",     // D3 — ops-job.html saves a step (811 / utilities / permit)
+    jobComplianceData: "abc/job-compliance-data", // D3 — GET ?job=&k= loads the job for ops-job.html
     labEvent:       "abc/lab-event"           // Automation Lab — simulated backend events
   }
 };
