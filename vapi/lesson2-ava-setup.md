@@ -1,7 +1,7 @@
 # Lesson 2: "Ava" booking assistant (Vapi dashboard setup)
 
 n8n side (already built and published): workflow **[TOOLS] Vapi Tools Router**
-Server URL for both tools: `https://hamasoj.app.n8n.cloud/webhook/abc/vapi-tools`
+Server URL for both tools: `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools`
 
 ---
 
@@ -21,7 +21,7 @@ Vapi Dashboard → **Tools** → **Create Tool** → **Function**
   "required": ["preferredDate"]
 }
 ```
-- **Server URL:** `https://hamasoj.app.n8n.cloud/webhook/abc/vapi-tools`
+- **Server URL:** `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools`
 
 ## 2. Tool: `book_inspection`
 - **Tool Name:** `book_inspection`
@@ -39,7 +39,7 @@ Vapi Dashboard → **Tools** → **Create Tool** → **Function**
   "required": ["name", "address", "slotStart"]
 }
 ```
-- **Server URL:** `https://hamasoj.app.n8n.cloud/webhook/abc/vapi-tools`
+- **Server URL:** `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools`
 
 ## 2b. Tool: `lookup_customer` (T4b)
 - **Tool Name:** `lookup_customer`
@@ -48,7 +48,7 @@ Vapi Dashboard → **Tools** → **Create Tool** → **Function**
 ```json
 { "type": "object", "properties": {} }
 ```
-- **Server URL:** `https://hamasoj.app.n8n.cloud/webhook/abc/vapi-tools`
+- **Server URL:** `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools`
 - The caller's number comes from the call itself (n8n reads `call.customer.number`). Web calls have no number, so Ava treats them as new callers.
 - **Prompt line to add under Steps (before step 1):** `0. At the start of the call, call lookup_customer once. If it says returning customer, greet them by name and do not re-ask details you already have. If new caller, continue with step 1.`
 

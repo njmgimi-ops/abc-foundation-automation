@@ -3,16 +3,23 @@
 The user wants short task lists in simple Roman Urdu: task + why (kyun) + done-when. No long lessons.
 User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free inbound-only US number).
 
-## Live resources
+## Live resources (since 2026-12-01: NEW n8n instance; all ids below the Status list that mention the old instance are history)
 - Website: https://njmgimi-ops.github.io/abc-foundation-automation/ (`?n8n=test` sends to /webhook-test/)
-- n8n: https://hamasoj.app.n8n.cloud (project id `rZpNJNz8WyWJJl1r`)
-  - Workflow `[A4] Lead Capture` id `zFM28M5HfMf2x1Zs`: POST `abc/new-lead` → Leads table (published)
-  - Workflow `[TOOLS] Vapi Tools Router` id `m1D7YjNORKeuIT0M`: POST `abc/vapi-tools`, tools `check_availability`, `book_inspection` (published)
-  - Workflow `[A5] Vapi End-of-Call Report` id `GiWtYzvoP79M2upQ`: POST `abc/vapi-events` → Calls table (published)
-  - Data table `Calls` id `2f6MOpfY1rJWV7D0`
-  - Data table `Leads` id `H0SeOVPWC4RfHfHr`, `Appointments` id `zDt1nyhaAllFfxwt`
+- n8n: https://pafekot783.app.n8n.cloud (project id `b8TCkof3vzoa8iLp`, trial started 2026-12-01, 14 days). MCP server name in Claude Code: `n8n_new`
+  - Credentials: `Gmail account` `4o9cirgVP5MZ3h8B`, `Google Calendar account` `CRiMki2GxLFRKNhZ`, `Google Drive account` `xifC4T96lQ925PlK`
+  - Data tables: Leads `nWKbqM6okpWOJfTP`, Appointments `453WbEtC7IfBx0Jq`, Calls `vf69o2dKDNBtIXSU`, Proposals `7eT2xmOD80auUUjF`, Jobs `ijIqIYcz0QoAYpSm`, Invoices `pqRDwVAeKFRwods8`, Maintenance `WPayAN3wIwHU5KW8`, Incidents `RKeaQheob0qQMH8m`
+  - Workflows (all published): [A3] `9eZF09ueoBxE4ECE`, [A4] `VLeS85DgDF37PeIc`, [A5] `6KHD5yC5pvGwoIT2`, [A6] `bIgiyGgDLpCjl2Vb`, [B3] 24h Reminder `Rgs24ERgXBapquhG`, [B3] Reschedule `qhlSAEUxdH54TWCZ`, [B4] `lqYmXsfokVtuaOdx`, [B5] `3SrRaCbbCLMIG3NM`, [C1] `SxQn8JIjAVMY10f4`, [C2] `NzKcRmkV4RHl5XVQ`, [C3] Create Proposal `FTYwBR65JV8rSpYK`, [C3] Proposal Page `kMaqPwJHPG9xukZS`, [E1] `n0WUlm0zPJeEEJLe`, [E2] Review Request `XvwSXUKab2o0aCsS`, [E2] Feedback & Referral `KMLqZjGN52FCh9Sj`, [E3] `y2BxLvP9l2GxLoBx`, [E4] `cRM8aVxRQwUADGpb`, [TOOLS] Vapi Tools Router `031jkxoN6KQlCZMK`
+  - Forms keep the same ids on the new host: https://pafekot783.app.n8n.cloud/form/441ce95e-571f-4649-996a-3397df577c93 (C3 proposal), /form/087c1811-f331-46c1-9bc6-ecadd2a92d6c (E2 job done), /form/02060ae2-c622-46dc-b35c-f327ab7d9246 (E3 job paid)
+- Old n8n https://hamasoj.app.n8n.cloud (project `rZpNJNz8WyWJJl1r`, MCP name `n8n`): trial ends ~2026-12-02. Still published until it expires; do not use
 - Notes: website posts form-urlencoded (avoids CORS preflight). n8n expressions block the field name
   `arguments`, so Vapi tool args are read inside Code nodes.
+
+## Migration to the new n8n (done 2026-12-01)
+- Full backup of the old instance, outside the repo (private, has real phone/email): `D:\claude\n8n-backup-2026-12-01\` (`workflows/` 18 JSON, `data/` all 8 tables)
+- n8n Cloud trial has no public API and MCP cannot import JSON, so each workflow was converted to Workflow SDK code (scratchpad `tosdk.js`) and recreated with `create_workflow_from_code`: same nodes, parameters, node ids of webhooks/forms; then table ids, credential ids, sub-workflow ids (Tools Router → A3 → C2) and the [A6] ack URL were swapped. Node groups were not copied except on [B3] 24h Reminder (cosmetic)
+- Data: 8 tables recreated with the same columns, 55 rows + 18 calls copied
+- Checked 2026-12-01 on the new host: check_availability + book_inspection (APT-1796076477982, test, Dec 9 10 AM, Calendar event created) → [A3] email → [C2] soil row filled (executions #1-#5 all success); proposal-data returns P-261129-QLNR; invoice-data rejects a bad key; 3 forms answer 200
+- Still to do by the user: Vapi (tools `check_availability`, `book_inspection`, `lookup_customer` server URL and the assistant Server URL → `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools` and `/webhook/abc/vapi-events`)
 
 ## Browser tests
 If GitHub Pages does not update after a push, check `gh run list`: the Pages deploy can fail with a transient "No artifacts named github-pages" error; `gh run rerun <id>` fixes it.

@@ -14,7 +14,7 @@
  * and the "Automation Inspector" panel shows the exact JSON that WOULD be sent.
  */
 window.ABC_CONFIG = {
-  N8N_BASE_URL: "https://hamasoj.app.n8n.cloud",
+  N8N_BASE_URL: "https://pafekot783.app.n8n.cloud",
   USE_TEST_URL: false,      // workflows are published, so use /webhook/ (production)
 
   // Optional shared secret. Add a header check (Header Auth) on your n8n Webhook nodes.
