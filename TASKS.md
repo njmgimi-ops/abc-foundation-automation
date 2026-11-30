@@ -19,7 +19,7 @@ User is on n8n Cloud trial (1,000 executions) and Vapi trial ($5 credit, 1 free 
 - n8n Cloud trial has no public API and MCP cannot import JSON, so each workflow was converted to Workflow SDK code (scratchpad `tosdk.js`) and recreated with `create_workflow_from_code`: same nodes, parameters, node ids of webhooks/forms; then table ids, credential ids, sub-workflow ids (Tools Router → A3 → C2) and the [A6] ack URL were swapped. Node groups were not copied except on [B3] 24h Reminder (cosmetic)
 - Data: 8 tables recreated with the same columns, 55 rows + 18 calls copied
 - Checked 2026-12-01 on the new host: check_availability + book_inspection (APT-1796076477982, test, Dec 9 10 AM, Calendar event created) → [A3] email → [C2] soil row filled (executions #1-#5 all success); proposal-data returns P-261129-QLNR; invoice-data rejects a bad key; 3 forms answer 200
-- Still to do by the user: Vapi (tools `check_availability`, `book_inspection`, `lookup_customer` server URL and the assistant Server URL → `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools` and `/webhook/abc/vapi-events`)
+- Vapi switched by the user 2026-12-01: tools `check_availability`, `book_inspection`, `lookup_customer` → `https://pafekot783.app.n8n.cloud/webhook/abc/vapi-tools`, assistant Server URL → `/webhook/abc/vapi-events`. Not yet confirmed by a real call (next Ava call should show executions on the new instance)
 
 ## Browser tests
 If GitHub Pages does not update after a push, check `gh run list`: the Pages deploy can fail with a transient "No artifacts named github-pages" error; `gh run rerun <id>` fixes it.
