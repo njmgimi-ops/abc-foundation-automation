@@ -246,13 +246,13 @@ window.ABC_AUTOMATIONS = [
     problem: "Inspectors zig-zag across DFW, so fewer inspections fit in a day.",
     trigger: "Schedule Trigger 6pm daily (plan tomorrow)",
     flow: [
-      "Get tomorrow's appointments + inspector home bases",
-      "Google Maps Routes API: compute the route matrix (drive times)",
-      "Code node: assign the nearest inspector and order the stops",
-      "Update Calendar events per inspector. Email each inspector their route"
+      "Get tomorrow's booked appointments (Appointments table), in time order",
+      "Code node: miles + estimated drive time between stops from the C2 lat/lon; warn when a gap is shorter than the drive",
+      "Email the inspector the day: stops, phone, map links, soil/flood prep, photo links, one Google Maps route link",
+      "No inspections tomorrow = no email. Next: several inspectors + home bases, real drive times (Routes API)"
     ],
     vapi: "—",
-    tools: ["n8n", "Google Maps Platform", "Google Calendar"],
+    tools: ["n8n", "Data tables", "Gmail", "Google Maps links"],
     webhook: "labEvent",
     sample: { event: "dispatch.plan", date: "2026-11-18", inspectors: ["Mike", "Sara"], appointments: 7 }
   },
