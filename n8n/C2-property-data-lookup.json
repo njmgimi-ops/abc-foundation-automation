@@ -1,0 +1,680 @@
+{
+  "name": "[C2] Property Data Lookup",
+  "nodes": [
+    {
+      "id": "ccfb4e6f-a29b-4eeb-bbce-685242337b51",
+      "name": "Sticky Note 067ecc48",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        464
+      ],
+      "parameters": {
+        "content": "## [C2] Property Data Lookup\nRuns when [A3] books an appointment (or POST `abc/property-lookup` with `appointment_id`, `force`).\n\n1. Census Geocoder: address -> lat/lon + county (free, no key)\n2. USDA Soil Survey: soil + shrink-swell (expansive clay)\n3. FEMA flood zone (optional, skipped if slow)\n4. Saves on the Appointments row + emails the inspector (test inbox)\n\nYear built / sq ft: no free API, so the email links the county appraisal district search. Runs once per appointment unless force=true.",
+        "color": 5,
+        "width": 560,
+        "height": 300
+      }
+    },
+    {
+      "id": "0d66dde1-201c-4ffb-a93b-08020fc7fc13",
+      "name": "Lookup Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/property-lookup",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "02f9b7e3-6504-48fb-ae09-a98c2a305d51",
+      "name": "Read Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        176
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json;\nconst b = j.body || j;\nconst id = String(b.appointment_id || b.appointmentId || '').trim();\nconst force = b.force === true || b.force === 'true';\nreturn [{ json: { appointment_id: id, force } }];"
+      }
+    },
+    {
+      "id": "5e86bb87-7ed3-4459-87d0-1f9a36cf86f0",
+      "name": "From Booking",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        272
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "appointment_id",
+              "type": "string"
+            },
+            {
+              "name": "force",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0f40db9a-6e03-45e8-a42c-d82d1114130f",
+      "name": "Get Appointment",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        176
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Read Input').first().json.appointment_id || 'none' }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9abba7c4-a1ce-4fdd-8fff-f6c2981a66db",
+      "name": "Plan Lookup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        176
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const inp = $('Read Input').first().json;\nconst row = $input.first().json || {};\nif (!inp.appointment_id || !row.appointment_id) {\n  return [{ json: { go: false, reason: 'Appointment not found: ' + (inp.appointment_id || '(empty)') } }];\n}\nif (row.property_looked_up_at && !inp.force) {\n  return [{ json: { go: false, reason: 'Already looked up on ' + row.property_looked_up_at + ' (send force=true to redo)' } }];\n}\nlet addr = String(row.address || '').replace(/\\s+/g, ' ').trim();\n// Ava sometimes saves \"412 Elm Street, Garland, 75040\" (no state): add TX before the ZIP\nif (addr && !/\\b(TX|Texas)\\b/i.test(addr)) addr = addr.replace(/,?\\s*(\\d{5})(-\\d{4})?$/, ', TX $1');\nconst hasStreet = /^\\d+\\s+\\S+/.test(addr);\nreturn [{ json: {\n  go: true,\n  has_street: hasStreet,\n  appointment_id: row.appointment_id,\n  name: row.name || '',\n  phone: row.phone || '',\n  slot_start: row.slot_start || '',\n  address: row.address || '',\n  oneline: addr,\n  media_folder_url: row.media_folder_url || ''\n} }];"
+      }
+    },
+    {
+      "id": "68f1bf57-c00c-47c3-995d-bd0689342a87",
+      "name": "Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        176
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.go }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "9a428cc2-16c9-4749-807d-ac8cdd7ef11f",
+      "name": "Census Geocode",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        80
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "address",
+              "value": "={{ $json.oneline }}"
+            },
+            {
+              "name": "benchmark",
+              "value": "Public_AR_Current"
+            },
+            {
+              "name": "vintage",
+              "value": "Current_Current"
+            },
+            {
+              "name": "layers",
+              "value": "Counties"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "cc17ce2d-b9ee-4bef-94cb-1c21818a65b1",
+      "name": "Parse Location",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p = $('Plan Lookup').first().json;\nconst r = $input.first().json || {};\nconst m = (((r.result || {}).addressMatches) || [])[0];\nif (!m) return [{ json: { ...p, matched: false, geo_error: r.error ? String(r.error.message || r.error) : 'No address match' } }];\nconst lat = Math.round(m.coordinates.y * 1e6) / 1e6;\nconst lon = Math.round(m.coordinates.x * 1e6) / 1e6;\nconst county = (((m.geographies || {}).Counties || [])[0] || {}).NAME || '';\nconst soil_query = \"SELECT mu.muname, c.compname, c.comppct_r, ch.lep_r, ch.hzdept_r FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('point(\" + lon + \" \" + lat + \")') k JOIN mapunit mu ON mu.mukey = k.mukey JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' LEFT JOIN chorizon ch ON ch.cokey = c.cokey AND ch.hzdept_r < 150 ORDER BY c.comppct_r DESC\";\nreturn [{ json: { ...p, matched: true, lat, lon, county, matched_address: m.matchedAddress, soil_query } }];"
+      }
+    },
+    {
+      "id": "e41d8426-d101-47bc-89b4-d6c1de10669b",
+      "name": "Address Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.matched }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f2ce1f92-9759-47ec-9f8c-315a24864002",
+      "name": "USDA Soil",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ format: 'JSON+COLUMNNAME', query: $json.soil_query }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "cf1b9c16-f2fe-42dc-a1e2-89f4a9511980",
+      "name": "FEMA Flood Zone",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Flood_Hazard_Reduced_Set_gdb/FeatureServer/0/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "geometry",
+              "value": "={{ $('Parse Location').first().json.lon + ',' + $('Parse Location').first().json.lat }}"
+            },
+            {
+              "name": "geometryType",
+              "value": "esriGeometryPoint"
+            },
+            {
+              "name": "inSR",
+              "value": "4326"
+            },
+            {
+              "name": "spatialRel",
+              "value": "esriSpatialRelIntersects"
+            },
+            {
+              "name": "outFields",
+              "value": "FLD_ZONE,ZONE_SUBTY"
+            },
+            {
+              "name": "returnGeometry",
+              "value": "false"
+            },
+            {
+              "name": "f",
+              "value": "json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f77d56ea-6088-491b-89c9-6270d6ff5e04",
+      "name": "Build Briefing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p = $('Parse Location').first().json;\nconst esc = s => String(s == null ? '' : s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\n\n// Soil: biggest major component, highest linear extensibility (LEP %) in the top 150 cm\nlet soilName = '', swell = 'Unknown', soilNote = 'Soil data not available';\nif (p.matched && $('USDA Soil').isExecuted) {\n  const t = ($('USDA Soil').first().json || {}).Table || [];\n  const rows = t.slice(1).map(r => ({ muname: r[0], comp: r[1], pct: Number(r[2]), lep: r[3] == null ? null : Number(r[3]) }));\n  if (rows.length) {\n    const top = rows[0];\n    const leps = rows.filter(r => r.comp === top.comp && r.lep != null).map(r => r.lep);\n    const lep = leps.length ? Math.max(...leps) : null;\n    soilName = top.muname;\n    if (lep != null) {\n      swell = lep >= 9 ? 'Very high' : lep >= 6 ? 'High' : lep >= 3 ? 'Moderate' : 'Low';\n      soilNote = swell + ' shrink-swell (LEP ' + lep + '%, ' + top.comp + ' ' + top.pct + '%)';\n    } else soilNote = 'Shrink-swell not rated';\n  }\n}\n\n// Flood zone (FEMA is sometimes slow; then it says \"Not checked\")\nlet flood = 'Not checked';\nif (p.matched && $('FEMA Flood Zone').isExecuted) {\n  const fj = $('FEMA Flood Zone').first().json || {};\n  const f = (fj.features || [])[0];\n  if (f) flood = f.attributes.FLD_ZONE + (f.attributes.ZONE_SUBTY ? ' (' + f.attributes.ZONE_SUBTY + ')' : '');\n  else if (Array.isArray(fj.features)) flood = 'No FEMA zone mapped';\n}\n\nconst cads = {\n  'Dallas County': 'https://www.dallascad.org/SearchAddr.aspx',\n  'Tarrant County': 'https://www.tad.org/property-search/',\n  'Collin County': 'https://www.collincad.org/propertysearch',\n  'Denton County': 'https://www.dentoncad.com/property-search'\n};\nconst cad = cads[p.county] || ('https://www.google.com/search?q=' + encodeURIComponent((p.county || 'Texas') + ' appraisal district property search'));\nconst q = p.matched ? (p.lat + ',' + p.lon) : p.oneline;\nconst map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);\nconst street = p.matched ? 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + p.lat + ',' + p.lon : '';\n\nconst status = !p.matched ? 'Manual lookup - address not matched' : (soilName ? 'OK' : 'Partial - soil missing');\nconst when = p.slot_start ? DateTime.fromISO(p.slot_start, { zone: 'America/Chicago' }).toFormat(\"ccc, LLL d 'at' h:mm a\") : '(no time)';\n\nconst li = (k, v) => '<li><b>' + k + ':</b> ' + v + '</li>';\nconst html = '<p>Property briefing for <b>' + esc(p.appointment_id) + '</b> (' + esc(when) + ', Dallas time)</p><ul>'\n  + li('Customer', esc(p.name) + ' &middot; ' + esc(p.phone))\n  + li('Address on file', esc(p.address))\n  + li('Census match', p.matched ? esc(p.matched_address) + ' (' + esc(p.county) + ')' : '<b>No match</b> - check the address with the customer')\n  + li('Soil', soilName ? esc(soilName) + '<br>' + esc(soilNote) : esc(soilNote))\n  + li('FEMA flood zone', esc(flood))\n  + li('Map', '<a href=\"' + map + '\">Google Maps</a>' + (street ? ' &middot; <a href=\"' + street + '\">Street View</a>' : ''))\n  + li('Year built / sq ft', '<a href=\"' + cad + '\">' + esc(p.county || 'County') + ' appraisal district search</a> (manual)')\n  + (p.media_folder_url ? li('Customer photos', '<a href=\"' + p.media_folder_url + '\">Drive folder</a>') : '')\n  + '</ul><p style=\"color:#666;font-size:12px\">Sources: US Census Geocoder, USDA Soil Survey (SSURGO), FEMA NFHL. Soil data is for the map unit, not a site test.</p>';\n\nreturn [{ json: {\n  appointment_id: p.appointment_id,\n  property_status: status,\n  property_matched_address: p.matched_address || '',\n  property_county: p.county || '',\n  property_lat: p.matched ? p.lat : null,\n  property_lon: p.matched ? p.lon : null,\n  soil_name: soilName,\n  soil_shrink_swell: swell,\n  flood_zone: flood,\n  property_cad_url: cad,\n  property_map_url: map,\n  property_looked_up_at: new Date().toISOString(),\n  subject: 'Property briefing ' + p.appointment_id + ' - ' + (p.matched ? swell + ' shrink-swell soil' : 'address needs checking'),\n  html\n} }];"
+      }
+    },
+    {
+      "id": "25e0a0b8-7168-40c3-b1b0-e73024e638b2",
+      "name": "Nothing To Do",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        272
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "778384ca-b9e7-4c4b-8e0f-ad9c00f453cb",
+      "name": "Save To Appointment",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.appointment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "property_status": "={{ $json.property_status }}",
+            "property_matched_address": "={{ $json.property_matched_address }}",
+            "property_county": "={{ $json.property_county }}",
+            "property_lat": "={{ $json.property_lat }}",
+            "property_lon": "={{ $json.property_lon }}",
+            "soil_name": "={{ $json.soil_name }}",
+            "soil_shrink_swell": "={{ $json.soil_shrink_swell }}",
+            "flood_zone": "={{ $json.flood_zone }}",
+            "property_cad_url": "={{ $json.property_cad_url }}",
+            "property_map_url": "={{ $json.property_map_url }}",
+            "property_looked_up_at": "={{ $json.property_looked_up_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "property_status",
+              "displayName": "property_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_matched_address",
+              "displayName": "property_matched_address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_county",
+              "displayName": "property_county",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_lat",
+              "displayName": "property_lat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_lon",
+              "displayName": "property_lon",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "soil_name",
+              "displayName": "soil_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "soil_shrink_swell",
+              "displayName": "soil_shrink_swell",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "flood_zone",
+              "displayName": "flood_zone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_cad_url",
+              "displayName": "property_cad_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_map_url",
+              "displayName": "property_map_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "property_looked_up_at",
+              "displayName": "property_looked_up_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dec527a3-fecf-493b-81cf-5b6dbc63f3e0",
+      "name": "Email Inspector",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2688,
+        80
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "test-inbox@example.com",
+        "subject": "={{ $('Build Briefing').first().json.subject }}",
+        "emailType": "html",
+        "message": "={{ $('Build Briefing').first().json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lookup Request": {
+      "main": [
+        [
+          {
+            "node": "Read Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Input": {
+      "main": [
+        [
+          {
+            "node": "Get Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Booking": {
+      "main": [
+        [
+          {
+            "node": "Read Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointment": {
+      "main": [
+        [
+          {
+            "node": "Plan Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Lookup": {
+      "main": [
+        [
+          {
+            "node": "Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready?": {
+      "main": [
+        [
+          {
+            "node": "Census Geocode",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing To Do",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Census Geocode": {
+      "main": [
+        [
+          {
+            "node": "Parse Location",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Location": {
+      "main": [
+        [
+          {
+            "node": "Address Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Address Matched?": {
+      "main": [
+        [
+          {
+            "node": "USDA Soil",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "USDA Soil": {
+      "main": [
+        [
+          {
+            "node": "FEMA Flood Zone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FEMA Flood Zone": {
+      "main": [
+        [
+          {
+            "node": "Build Briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Briefing": {
+      "main": [
+        [
+          {
+            "node": "Save To Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save To Appointment": {
+      "main": [
+        [
+          {
+            "node": "Email Inspector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

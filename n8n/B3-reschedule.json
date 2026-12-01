@@ -1,0 +1,461 @@
+{
+  "name": "[B3] Reschedule",
+  "nodes": [
+    {
+      "id": "b900cdfb-45c0-4768-81fc-779fc1945c64",
+      "name": "Appointment Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/appointment",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "c80d0dee-b0d7-4e3d-b5d7-483698ac4555",
+      "name": "Get Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6c706478-0e75-4d1a-aa6b-cc62a92f3b6b",
+      "name": "Check Reschedule",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst TEST_INBOX = 'test-inbox@example.com';\nconst b = $('Appointment Request').first().json.body || {};\nconst rows = $input.all().map(i => i.json).filter(r => r && r.appointment_id);\nconst fail = (message) => [{ json: { ok: false, message } }];\n\nif (b.action !== 'reschedule') return fail('Online booking is not live yet. Please call us to book.');\nconst apptId = String(b.appointmentId || '').trim();\nconst phone = String(b.phone || '').trim();\nconst row = rows.find(r => r.appointment_id === apptId);\nif (!row) return fail('We could not find appointment ' + apptId + '. Please call us.');\nif (!row.phone || row.phone !== phone) return fail('That phone number does not match this appointment. Please use the number you booked with, or call us.');\nif (!['Booked', 'Rescheduled'].includes(row.status)) return fail('This appointment is ' + row.status + ' and cannot be moved online. Please call us.');\n\nconst slot = DateTime.fromISO(String(b.newSlotStart || ''), { zone: TZ });\nif (!slot.isValid) return fail('Please pick a valid date and time.');\nconst now = DateTime.now().setZone(TZ);\nif (slot < now.plus({ hours: 12 })) return fail('Please pick a time at least 12 hours from now.');\nif (slot.hour < 9 || slot.hour > 16) return fail('Inspections run 9 AM to 4 PM. Please pick another time.');\n\nconst same = (s) => { const d = DateTime.fromISO(String(s || ''), { setZone: true }); return d.isValid && d.toMillis() === slot.toMillis(); };\nconst clash = rows.find(r => r.appointment_id !== apptId && ['Booked', 'Rescheduled'].includes(r.status) && same(r.slot_start));\nif (clash) return fail('That time was just taken. Please pick another time.');\n\nconst formEmail = String(b.email || '').trim();\nconst send_to = formEmail.includes('@') ? formEmail : ((row.confirmation_sent_to || '').includes('@') ? row.confirmation_sent_to : TEST_INBOX);\nconst oldSlot = DateTime.fromISO(String(row.slot_start), { setZone: true }).setZone(TZ);\nreturn [{ json: {\n  ok: true,\n  appointment_id: apptId,\n  name: row.name || b.name || '',\n  first_name: (row.name || b.name || 'there').trim().split(' ')[0],\n  phone,\n  address: row.address || b.address || '',\n  calendar_event_id: row.calendar_event_id || '',\n  old_slot_start: row.slot_start,\n  old_slot_label: oldSlot.isValid ? oldSlot.toFormat(\"cccc, LLL d 'at' h:mm a\") : '',\n  new_slot_start: slot.toISO({ suppressMilliseconds: true }),\n  new_slot_end: slot.plus({ hours: 1 }).toISO({ suppressMilliseconds: true }),\n  new_slot_label: slot.toFormat(\"cccc, LLL d 'at' h:mm a\"),\n  reason: String(b.reason || ''),\n  send_to,\n  message: 'Done! Your inspection is moved to ' + slot.toFormat(\"cccc, LLL d 'at' h:mm a\") + ' (Dallas time). We emailed you a confirmation.'\n} }];"
+      }
+    },
+    {
+      "id": "6c5c609c-1a8d-450e-9799-ddb1037e8a75",
+      "name": "Can Reschedule?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "dc87d7f9-b021-45c3-9fe4-df0c643b2dd2",
+      "name": "Has Calendar Event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        224
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.calendar_event_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "a310887d-c226-4b8f-aaa9-71a3e7718092",
+      "name": "Move Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1168,
+        128
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "eventId": "={{ $json.calendar_event_id }}",
+        "useDefaultReminders": true,
+        "updateFields": {
+          "start": "={{ $json.new_slot_start }}",
+          "end": "={{ $json.new_slot_end }}",
+          "summary": "={{ 'Foundation inspection - ' + $json.name + ' (rescheduled)' }}",
+          "sendUpdates": "none"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "CRiMki2GxLFRKNhZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "id": "230ab380-a6e4-4336-bc85-6a606df8acbe",
+      "name": "Save New Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        224
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Reschedule').item.json.appointment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slot_start": "={{ $('Check Reschedule').item.json.new_slot_start }}",
+            "calendar_event_id": "={{ $json.id }}",
+            "confirmation_sent_to": "={{ $('Check Reschedule').item.json.send_to }}",
+            "rescheduled_from": "={{ $('Check Reschedule').item.json.old_slot_start }}",
+            "reminder_sent_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "slot_start",
+              "displayName": "slot_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "calendar_event_id",
+              "displayName": "calendar_event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confirmation_sent_to",
+              "displayName": "confirmation_sent_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rescheduled_from",
+              "displayName": "rescheduled_from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reminder_sent_at",
+              "displayName": "reminder_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3ee6623d-2253-49cd-8d2b-7d969aec4fcd",
+      "name": "Send Reschedule Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1616,
+        224
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Reschedule').item.json.send_to }}",
+        "subject": "={{ 'Your foundation inspection is moved to ' + $('Check Reschedule').item.json.new_slot_label }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Check Reschedule').item.json.first_name }},</p><p>Your free foundation inspection has been rescheduled.</p><ul><li><b>New time:</b> {{ $('Check Reschedule').item.json.new_slot_label }} (Dallas time)</li><li><b>Old time:</b> {{ $('Check Reschedule').item.json.old_slot_label }}</li><li><b>Where:</b> {{ $('Check Reschedule').item.json.address }}</li><li><b>Reference:</b> {{ $('Check Reschedule').item.json.appointment_id }}</li></ul><p>You will get a reminder the day before. Need to change it again? Use the same link or call us.</p><p>ABC Foundation Repair<br>Dallas-Fort Worth</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "b6a637bc-56d9-4b3a-b0dd-7c84927bee50",
+      "name": "Reply Moved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1424,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Reschedule').item.json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ae5832b3-99c2-4872-b723-3f0ac00ae8da",
+      "name": "Create Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1168,
+        320
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "start": "={{ $json.new_slot_start }}",
+        "end": "={{ $json.new_slot_end }}",
+        "useDefaultReminders": true,
+        "additionalFields": {
+          "summary": "={{ 'Foundation inspection - ' + $json.name + ' (rescheduled)' }}",
+          "location": "={{ $json.address }}",
+          "description": "={{ 'Appointment: ' + $json.appointment_id + '\\nCustomer: ' + $json.name + '\\nPhone: ' + $json.phone + '\\nAddress: ' + $json.address + '\\nRescheduled online' }}",
+          "sendUpdates": "none"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "CRiMki2GxLFRKNhZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "id": "08116dd7-1311-4c51-95a4-2f9d71eb0c12",
+      "name": "Reply Not Moved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1056,
+        192
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Appointment Request": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments": {
+      "main": [
+        [
+          {
+            "node": "Check Reschedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reschedule": {
+      "main": [
+        [
+          {
+            "node": "Can Reschedule?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Reschedule?": {
+      "main": [
+        [
+          {
+            "node": "Has Calendar Event?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Not Moved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Calendar Event?": {
+      "main": [
+        [
+          {
+            "node": "Move Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Save New Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save New Slot": {
+      "main": [
+        [
+          {
+            "node": "Send Reschedule Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reschedule Email": {
+      "main": [
+        [
+          {
+            "node": "Reply Moved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Save New Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

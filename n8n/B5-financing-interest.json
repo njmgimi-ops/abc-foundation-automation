@@ -1,0 +1,449 @@
+{
+  "name": "[B5] Financing Interest",
+  "nodes": [
+    {
+      "id": "e6be6eb7-3f37-4b13-989a-5ac7c7df684d",
+      "name": "Financing Interest",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/financing-interest",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "1119697f-0ab9-438b-9dc4-91f1e0e0874d",
+      "name": "Find Proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.proposalId || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "819fa5b9-f641-428a-9eff-40d94474a491",
+      "name": "Check Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Placeholders until a real client: lender link, office/estimator inbox, phone\nconst FINANCING_URL = 'https://example.com/REPLACE_ME/financing-application'; // the company's real lending partner link\nconst ESTIMATOR_EMAIL = 'test-inbox@example.com'; // test inbox\nconst PHONE = '(214) 555-0142';\nconst b = $('Financing Interest').first().json.body || {};\nconst id = String(b.proposalId || '');\nconst row = $input.all().map(i => i.json).find(r => r && r.proposal_id === id);\nif (!row || !row.token || String(b.k || '') !== row.token) {\n  return [{ json: { ok: false, message: 'This proposal link is not valid. Please use the link from your email, or call us at ' + PHONE + '.' } }];\n}\nconst now = DateTime.now().setZone('America/Chicago');\nconst already = !!row.financing_requested_at;\nconst pref = ['sms', 'email', 'call'].includes(String(b.preferredContact)) ? String(b.preferredContact) : 'email';\nreturn [{ json: {\n  ok: true,\n  already,\n  proposal_id: id,\n  at: now.toISO({ suppressMilliseconds: true }),\n  first_at: row.financing_requested_at || now.toISO({ suppressMilliseconds: true }),\n  name: row.name || 'there',\n  first_name: String(row.name || 'there').split(' ')[0],\n  phone: row.phone || '',\n  email: row.sent_to || ESTIMATOR_EMAIL,\n  total: Number(row.total) || 0,\n  total_text: (Number(row.total) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' }),\n  preferred_contact: pref,\n  financing_url: FINANCING_URL,\n  estimator_email: ESTIMATOR_EMAIL,\n  phone_display: PHONE,\n  message: already\n    ? 'We already have your financing request. Your estimator will contact you within 1 business day.'\n    : 'Thanks! We emailed you the application link from our lending partner. Your estimator will contact you within 1 business day.'\n} }];"
+      }
+    },
+    {
+      "id": "faa892f1-f987-4a14-afa2-0ee726c6b6fe",
+      "name": "Request OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "0a84577a-63cc-4163-8b64-406e7e5f1225",
+      "name": "Save Request",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.proposal_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "financing_requested_at": "={{ $json.first_at }}",
+            "last_action": "Financing asked",
+            "last_action_at": "={{ $json.at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "financing_requested_at",
+              "displayName": "financing_requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_action",
+              "displayName": "last_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_action_at",
+              "displayName": "last_action_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a2877442-a9e2-46d7-88e6-0cd1c63b2d90",
+      "name": "Reply OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Request').first().json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "e4d9d80d-0a04-4399-899a-8375752a6597",
+      "name": "First Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Check Request').first().json.already }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "543796ad-3218-4d2b-9de5-e2edd348aefc",
+      "name": "Email Customer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Request').first().json.email }}",
+        "subject": "={{ 'Financing options for your proposal ' + $('Check Request').first().json.proposal_id }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Check Request').first().json.first_name }},</p><p>Thanks for asking about financing for your foundation repair (proposal {{ $('Check Request').first().json.proposal_id }}).</p><p>You can start an application with our lending partner here:<br><a href=\"{{ $('Check Request').first().json.financing_url }}\">Apply for financing</a></p><p>The lender reviews the application and decides approval, rates and terms. We cannot quote or promise those.</p><p>Your estimator will also contact you within 1 business day to answer questions. You can call us any time at {{ $('Check Request').first().json.phone_display }}.</p><p>ABC Foundation Repair</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "d7ba583e-710f-44df-92a5-324965c8e461",
+      "name": "Email Estimator",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Request').first().json.estimator_email }}",
+        "subject": "={{ 'TASK: financing call - ' + $('Check Request').first().json.name + ' (' + $('Check Request').first().json.proposal_id + ')' }}",
+        "emailType": "html",
+        "message": "=<p><b>{{ $('Check Request').first().json.name }}</b> asked about financing on proposal {{ $('Check Request').first().json.proposal_id }} ({{ $('Check Request').first().json.total_text }}).</p><p>Phone: {{ $('Check Request').first().json.phone }} · Email: {{ $('Check Request').first().json.email }} · Prefers: {{ $('Check Request').first().json.preferred_contact }}</p><p>Please contact them within 1 business day, between 8am and 9pm their local time. The lender application link was already emailed to them.</p><p><b>Do not quote rates, payments or approval.</b> Only the lender can.</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Proposal Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "9866dd53-7f1d-411d-8c85-895596b83793",
+      "name": "Tag Lead Financing",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP",
+          "cachedResultName": "Leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Request').first().json.phone || '-' }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "financing_interest": true
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "financing_interest",
+              "displayName": "financing_interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8b5290ae-2f34-4dcb-86bc-81ec6ef38aa1",
+      "name": "Reply Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Financing Interest": {
+      "main": [
+        [
+          {
+            "node": "Find Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Proposal": {
+      "main": [
+        [
+          {
+            "node": "Check Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Request": {
+      "main": [
+        [
+          {
+            "node": "Request OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Request": {
+      "main": [
+        [
+          {
+            "node": "Reply OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply OK": {
+      "main": [
+        [
+          {
+            "node": "First Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First Request?": {
+      "main": [
+        [
+          {
+            "node": "Email Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Customer": {
+      "main": [
+        [
+          {
+            "node": "Email Estimator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Estimator": {
+      "main": [
+        [
+          {
+            "node": "Tag Lead Financing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

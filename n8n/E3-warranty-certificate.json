@@ -1,0 +1,659 @@
+{
+  "name": "[E3] Warranty Certificate",
+  "nodes": [
+    {
+      "id": "a77c8ecc-6187-41d2-b992-69b8422e5258",
+      "name": "Job Paid Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "authentication": "none",
+        "formTitle": "Job paid: issue warranty certificate",
+        "formDescription": "For the ABC office. Marks the job Paid, makes the numbered lifetime warranty certificate (PDF), saves it to Google Drive and emails it to the homeowner.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Job ID",
+              "fieldName": "job_id",
+              "fieldType": "text",
+              "placeholder": "J-261129-13NM",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Number of piers installed",
+              "fieldName": "piers",
+              "fieldType": "number",
+              "placeholder": "12",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work done",
+              "fieldName": "work_done",
+              "fieldType": "text",
+              "placeholder": "Steel push piers, north and east walls"
+            },
+            {
+              "fieldLabel": "Final payment",
+              "fieldName": "paid",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Final payment received"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Test job",
+              "fieldName": "is_test",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes, this is a test"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Issue certificate",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Got it. The certificate is being made and emailed to the homeowner (office gets a copy). If something is wrong, for example the job ID, the office gets an email explaining what to fix."
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "ee59f94b-8952-47be-ae86-3268ec332335",
+      "name": "Get Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.job_id || $json['Job ID'] || '-').trim() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a0f963b9-feec-4ba0-8431-de639ec7980d",
+      "name": "Build Certificate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Sample warranty wording for the practice project: a real client must supply their own legal text.\nconst TZ = 'America/Chicago';\nconst OFFICE_EMAIL = 'test-inbox@example.com'; // test inbox\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation';\nconst f = $('Job Paid Form').first().json;\nconst pick = (name, label) => (f[name] !== undefined ? f[name] : f[label]);\nconst jobId = String(pick('job_id', 'Job ID') || '').trim();\nconst fail = (message) => [{ json: { ok: false, job_id: jobId, office_email: OFFICE_EMAIL, message } }];\nconst row = $input.all().map(i => i.json).find(r => r && r.job_id === jobId);\nif (!row) return fail('Job ' + jobId + ' was not found. Check the job ID (it starts with J-) and submit the form again.');\nif (row.warranty_cert_no) return fail('Job ' + jobId + ' already has warranty certificate ' + row.warranty_cert_no + ' (issued ' + (row.warranty_issued_at || '') + '). Nothing new was made. PDF: ' + (row.warranty_pdf_url || 'not saved'));\nif (!['Completed', 'Paid'].includes(row.status)) return fail('Job ' + jobId + ' has status \"' + (row.status || 'empty') + '\". Mark it Completed first.');\nconst paid = [].concat(pick('paid', 'Final payment') || []).length > 0;\nif (!paid) return fail('Final payment was not ticked for job ' + jobId + '. The certificate is only issued after final payment.');\nconst piers = Math.round(Number(pick('piers', 'Number of piers installed')));\nif (!(piers >= 1 && piers <= 200)) return fail('Number of piers for job ' + jobId + ' must be between 1 and 200.');\nconst work = String(pick('work_done', 'Work done') || '').trim().slice(0, 200) || 'Steel push piers';\n\nconst now = DateTime.now().setZone(TZ);\nconst a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\nlet r5 = ''; for (let i = 0; i < 5; i++) r5 += a[Math.floor(Math.random() * a.length)];\nconst cert = 'ABC-W-' + now.toFormat('yyyy') + '-' + r5;\nconst esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst dateText = now.toFormat('LLLL d, yyyy');\nconst html = '<html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial,sans-serif;color:#1f2937\">'\n  + '<p style=\"text-align:center;font-size:12pt;color:#1d4ed8;letter-spacing:2px\">ABC FOUNDATION REPAIR · DALLAS, TEXAS</p>'\n  + '<h1 style=\"text-align:center;font-size:26pt;color:#111827\">Lifetime Transferable Warranty</h1>'\n  + '<p style=\"text-align:center;font-size:13pt\">Certificate No. <b>' + cert + '</b></p>'\n  + '<table style=\"border-collapse:collapse;width:100%;font-size:11pt\" border=\"1\" cellpadding=\"8\">'\n  + '<tr><td style=\"width:35%\"><b>Homeowner</b></td><td>' + esc(row.name) + '</td></tr>'\n  + '<tr><td><b>Property</b></td><td>' + esc(row.address) + '</td></tr>'\n  + '<tr><td><b>Work covered</b></td><td>' + esc(work) + '</td></tr>'\n  + '<tr><td><b>Piers installed</b></td><td>' + piers + '</td></tr>'\n  + '<tr><td><b>Job ID</b></td><td>' + esc(jobId) + '</td></tr>'\n  + '<tr><td><b>Date issued</b></td><td>' + dateText + '</td></tr>'\n  + '</table>'\n  + '<h3>What this warranty covers</h3>'\n  + '<p style=\"font-size:10.5pt\">If the structure settles at any of the ' + piers + ' piers listed above, ABC Foundation Repair will re-adjust those piers at no charge for the life of the structure.</p>'\n  + '<h3>Transfer to a new owner</h3>'\n  + '<p style=\"font-size:10.5pt\">This warranty stays with the house. When the property is sold, the new owner contacts ABC Foundation Repair with this certificate number within 90 days of closing to register the transfer.</p>'\n  + '<h3>Keeping the warranty valid</h3>'\n  + '<p style=\"font-size:10.5pt\">Keep gutters, downspouts and drainage working and avoid large water changes around the slab. A yearly drainage check is recommended.</p>'\n  + '<p style=\"font-size:10.5pt;margin-top:36px\">______________________________<br>ABC Foundation Repair · (214) 555-0142</p>'\n  + '<p style=\"font-size:8pt;color:#6b7280\">Practice project sample. A real company replaces this text with its own warranty terms.</p>'\n  + '</body></html>';\nconst boundary = 'abcWarrantyBoundary7f3k';\nconst meta = JSON.stringify({ name: 'TEMP ' + cert, mimeType: 'application/vnd.google-apps.document' });\nconst multipart = '--' + boundary + '\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n' + meta\n  + '\\r\\n--' + boundary + '\\r\\nContent-Type: text/html; charset=UTF-8\\r\\n\\r\\n' + html\n  + '\\r\\n--' + boundary + '--';\nconst email = String(row.email || '').includes('@') ? row.email : OFFICE_EMAIL;\nreturn [{ json: {\n  ok: true,\n  job_id: jobId,\n  cert_no: cert,\n  piers, work_done: work,\n  name: row.name || '',\n  first_name_html: esc(String(row.name || 'there').split(' ')[0]),\n  send_to: email,\n  office_email: OFFICE_EMAIL,\n  date_text: dateText,\n  issued_at: now.toISO({ suppressMilliseconds: true }),\n  pdf_name: 'ABC Warranty ' + cert + ' - ' + String(row.name || 'Homeowner').replace(/[\\\\/:*?\"<>|]/g, '') + '.pdf',\n  maintenance_url: SITE + '/maintenance.html',\n  boundary,\n  multipart,\n  is_test: row.is_test === true || [].concat(pick('is_test', 'Test job') || []).length > 0\n} }];"
+      }
+    },
+    {
+      "id": "62f0fe04-5f19-4656-b584-84d40283d6c3",
+      "name": "Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "facdaee6-8640-4480-9229-5371579447fc",
+      "name": "Create Temp Doc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ 'multipart/related; boundary=' + $json.boundary }}",
+        "body": "={{ $json.multipart }}",
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "1af02417-e458-4061-8672-67092ca12403",
+      "name": "Export PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $json.id + '/export?mimeType=application/pdf' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "6a6b1f58-9ef6-4091-98a6-4305de2febb5",
+      "name": "Name PDF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c = $('Build Certificate').first().json;\nconst item = $input.first();\nitem.binary.data.fileName = c.pdf_name;\nitem.binary.data.mimeType = 'application/pdf';\nitem.json = { temp_doc_id: $('Create Temp Doc').first().json.id };\nreturn [item];"
+      }
+    },
+    {
+      "id": "c3908d35-ae53-4b88-9fd8-85ff81ff0b22",
+      "name": "Save PDF to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $('Build Certificate').first().json.pdf_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "c9a6ea86-730b-44cc-b4d0-8add71da829e",
+      "name": "Save Warranty",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Build Certificate').first().json.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "Paid",
+            "paid_at": "={{ $('Build Certificate').first().json.issued_at }}",
+            "piers": "={{ $('Build Certificate').first().json.piers }}",
+            "work_done": "={{ $('Build Certificate').first().json.work_done }}",
+            "warranty_cert_no": "={{ $('Build Certificate').first().json.cert_no }}",
+            "warranty_issued_at": "={{ $('Build Certificate').first().json.issued_at }}",
+            "warranty_pdf_url": "={{ $json.webViewLink }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "paid_at",
+              "displayName": "paid_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "piers",
+              "displayName": "piers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "work_done",
+              "displayName": "work_done",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_cert_no",
+              "displayName": "warranty_cert_no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_issued_at",
+              "displayName": "warranty_issued_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_pdf_url",
+              "displayName": "warranty_pdf_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2d6e5025-9cb1-4753-94c7-d613d1469ec6",
+      "name": "Delete Temp Doc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $('Create Temp Doc').first().json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "69d31d94-a91a-47b4-b8ca-4ee0c3e8982e",
+      "name": "Email Office Error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        288
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.office_email }}",
+        "subject": "={{ 'Warranty NOT issued for ' + ($json.job_id || 'unknown job') }}",
+        "emailType": "text",
+        "message": "={{ 'The job-paid form was submitted but no certificate was made.\\n\\nReason: ' + $json.message }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Office Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "1f5a0446-4b73-43ad-b275-92d21d9b63f5",
+      "name": "Email Certificate",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        192
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Build Certificate').first().json.send_to }}",
+        "subject": "={{ 'Your lifetime warranty certificate ' + $('Build Certificate').first().json.cert_no }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Build Certificate').first().json.first_name_html }},</p><p>Thank you for your final payment. Your foundation repair is covered by our lifetime transferable warranty. Your certificate is attached as a PDF.</p><p><b>Certificate number: {{ $('Build Certificate').first().json.cert_no }}</b><br>Piers covered: {{ $('Build Certificate').first().json.piers }}</p><p>Please keep this email. If you sell the house, give the certificate number to the buyer so they can register the transfer with us within 90 days of closing.</p><p>Keep your warranty protected with a yearly drainage check: <a href=\"{{ $('Build Certificate').first().json.maintenance_url }}\">get a yearly reminder</a>.</p><p>ABC Foundation Repair<br>(214) 555-0142</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair",
+          "bccList": "={{ $('Build Certificate').first().json.office_email }}",
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "f4e3ddac-3a3d-439f-ac8a-d4701fd9947d",
+      "name": "Close Invoice",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pqRDwVAeKFRwods8",
+          "cachedResultName": "Invoices"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Build Certificate').first().json.job_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "neq",
+              "keyValue": "Paid"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "Paid",
+            "paid_at": "={{ $('Build Certificate').first().json.issued_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "paid_at",
+              "displayName": "paid_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Job Paid Form": {
+      "main": [
+        [
+          {
+            "node": "Get Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Job": {
+      "main": [
+        [
+          {
+            "node": "Build Certificate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Certificate": {
+      "main": [
+        [
+          {
+            "node": "Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready?": {
+      "main": [
+        [
+          {
+            "node": "Create Temp Doc",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Office Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Temp Doc": {
+      "main": [
+        [
+          {
+            "node": "Export PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export PDF": {
+      "main": [
+        [
+          {
+            "node": "Name PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Name PDF": {
+      "main": [
+        [
+          {
+            "node": "Save PDF to Drive",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Certificate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save PDF to Drive": {
+      "main": [
+        [
+          {
+            "node": "Save Warranty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Warranty": {
+      "main": [
+        [
+          {
+            "node": "Delete Temp Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Temp Doc": {
+      "main": [
+        [
+          {
+            "node": "Close Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

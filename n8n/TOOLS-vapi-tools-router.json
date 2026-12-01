@@ -1,0 +1,987 @@
+{
+  "name": "[TOOLS] Vapi Tools Router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/vapi-tools",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2e5f169c-8743-41be-909e-eb3e9d637acb",
+      "name": "Vapi Tool Call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "toolCallId",
+              "type": "string",
+              "value": "={{ $json.body.message.toolCallList[0].id }}"
+            },
+            {
+              "id": "r2",
+              "name": "toolName",
+              "type": "string",
+              "value": "={{ $json.body.message.toolCallList[0].function.name }}"
+            },
+            {
+              "id": "r4",
+              "name": "callerPhone",
+              "type": "string",
+              "value": "={{ $json.body.message.call?.customer?.number || '' }}"
+            },
+            {
+              "id": "r5",
+              "name": "callId",
+              "type": "string",
+              "value": "={{ $json.body.message.call?.id || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f70bf2b4-d595-4aeb-bba1-98d2340597ac",
+      "name": "Read Tool Call",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check_availability"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "check_availability"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "book_inspection"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "book_inspection"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "lookup_customer"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "lookup_customer"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unknown tool"
+        }
+      },
+      "id": "8a273282-c84a-4d30-a325-38be23b13896",
+      "name": "Which Tool?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "keyValue": "Booked"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "7c2d7c23-1910-43cf-80fd-0252d8ae3e83",
+      "name": "Get Booked Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        160
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Business hours: Mon-Sat, 1-hour inspections, Dallas time.\nconst call = $('Read Tool Call').first().json;\n// Tool arguments are read here: n8n expressions block the field name \"arguments\".\nconst fn = $('Vapi Tool Call').first().json.body.message.toolCallList[0].function;\nconst rawArgs = fn['arguments'];\nconst args = typeof rawArgs === 'string' ? JSON.parse(rawArgs || '{}') : (rawArgs || {});\nconst zone = 'America/Chicago';\nconst hours = [9, 10, 11, 13, 14, 15, 16];\nconst booked = new Set($input.all().map(i => i.json.slot_start).filter(Boolean));\nconst now = DateTime.now().setZone(zone);\n\nlet day = DateTime.fromISO(String(args.preferredDate || ''), { zone }).startOf('day');\nif (!day.isValid || day < now.startOf('day')) day = now.startOf('day');\n\nconst part = String(args.partOfDay || 'any').toLowerCase();\nconst wanted = hours.filter(h => part === 'morning' ? h < 12 : part === 'afternoon' ? h >= 12 : true);\n\nconst free = [];\nfor (let d = 0; d < 14 && free.length < 2; d++) {\n  const date = day.plus({ days: d });\n  if (date.weekday === 7) continue; // closed on Sunday\n  for (const h of wanted) {\n    const slot = date.set({ hour: h, minute: 0, second: 0, millisecond: 0 });\n    if (slot < now.plus({ hours: 2 })) continue; // need 2h notice\n    if (!booked.has(slot.toISO({ suppressMilliseconds: true }))) free.push(slot);\n    if (free.length === 2) break;\n  }\n}\n\nconst result = free.length\n  ? 'Open inspection slots: ' + free.map(s => s.toFormat(\"cccc, LLLL d 'at' h:mm a\") + ' (slotStart ' + s.toISO({ suppressMilliseconds: true }) + ')').join('; ') + '. Offer these times to the caller and pass the exact slotStart to book_inspection.'\n  : 'No open slots in the next two weeks. Offer to have the office call back.';\n\nreturn [{ json: { toolCallId: call.toolCallId, result } }];"
+      },
+      "id": "351fa05b-7afb-44fe-8abf-7499e2927a61",
+      "name": "Find Two Free Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $json.toolCallId, result: $json.result }] }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "715d0e7c-517e-4ce0-941d-cdc4cd3ce977",
+      "name": "Reply to Vapi",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2048,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const call = $('Read Tool Call').first().json;\n// Tool arguments are read here: n8n expressions block the field name \"arguments\".\nconst fn = $('Vapi Tool Call').first().json.body.message.toolCallList[0].function;\nconst rawArgs = fn['arguments'];\nconst a = typeof rawArgs === 'string' ? JSON.parse(rawArgs || '{}') : (rawArgs || {});\nconst zone = 'America/Chicago';\nconst slot = DateTime.fromISO(String(a.slotStart || ''), { zone });\nconst missing = ['name', 'address', 'slotStart'].filter(k => !a[k]);\nlet error = '';\nif (missing.length) error = 'Missing: ' + missing.join(', ');\nelse if (!slot.isValid) error = 'slotStart is not a valid date/time';\nelse if (slot < DateTime.now().setZone(zone)) error = 'That time is in the past';\n\nreturn [{ json: {\n  toolCallId: call.toolCallId,\n  valid: !error,\n  error,\n  appointment_id: 'APT-' + Date.now(),\n  slot_start: slot.isValid ? slot.toISO({ suppressMilliseconds: true }) : '',\n  slot_label: slot.isValid ? slot.toFormat(\"cccc, LLLL d 'at' h:mm a\") : '',\n  name: a.name || '',\n  phone: a.phone || call.callerPhone || '',\n  email: a.email || '',\n  address: a.address || '',\n  vapi_call_id: call.callId || ''\n} }];"
+      },
+      "id": "10751c8d-42b7-4d2b-a03c-20f34a5b1671",
+      "name": "Check Booking Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "571709ff-ed96-4600-acd9-7870b736b3f6",
+      "name": "Details Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_start",
+              "keyValue": "={{ $json.slot_start }}"
+            },
+            {
+              "keyName": "status",
+              "keyValue": "Booked"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "b9593593-4ce2-4a28-8883-15ca1c31ca8d",
+      "name": "Look For Same Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        384
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f5c6ed09-f0ac-499b-a109-67b84ab13f00",
+      "name": "Slot Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "appointment_id": "={{ $('Check Booking Details').item.json.appointment_id }}",
+            "slot_start": "={{ $('Check Booking Details').item.json.slot_start }}",
+            "name": "={{ $('Check Booking Details').item.json.name }}",
+            "phone": "={{ $('Check Booking Details').item.json.phone }}",
+            "address": "={{ $('Check Booking Details').item.json.address }}",
+            "status": "Booked",
+            "source": "vapi",
+            "vapi_call_id": "={{ $('Check Booking Details').item.json.vapi_call_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "slot_start",
+              "displayName": "slot_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vapi_call_id",
+              "displayName": "vapi_call_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d35ca199-8eb2-490e-8720-c9beeb4b14f7",
+      "name": "Save Appointment",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1584,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "toolCallId",
+              "name": "toolCallId",
+              "value": "={{ $('Read Tool Call').first().json.toolCallId }}",
+              "type": "string"
+            },
+            {
+              "id": "result",
+              "name": "result",
+              "value": "={{ 'Booked. Appointment ' + $('Check Booking Details').item.json.appointment_id + ' on ' + $('Check Booking Details').item.json.slot_label + ' at ' + $('Check Booking Details').item.json.address + '. Confirm this back to the caller.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "97014661-44b9-434a-a5ea-4ada17cd3a51",
+      "name": "Booked Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1808,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "toolCallId",
+              "name": "toolCallId",
+              "value": "={{ $('Read Tool Call').first().json.toolCallId }}",
+              "type": "string"
+            },
+            {
+              "id": "result",
+              "name": "result",
+              "value": "That slot was just taken. Call check_availability again and offer new times.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "08efa454-0eb6-4c4b-960d-137ccb39e992",
+      "name": "Slot Taken Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1616,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "toolCallId",
+              "name": "toolCallId",
+              "value": "={{ $('Read Tool Call').first().json.toolCallId }}",
+              "type": "string"
+            },
+            {
+              "id": "result",
+              "name": "result",
+              "value": "={{ 'Not booked. ' + $json.error + '. Ask the caller for it, then try again.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "418da598-b106-4b42-ab19-a4c85477ce71",
+      "name": "Missing Details Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1072,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "toolCallId",
+              "name": "toolCallId",
+              "value": "={{ $('Read Tool Call').first().json.toolCallId }}",
+              "type": "string"
+            },
+            {
+              "id": "result",
+              "name": "result",
+              "value": "={{ 'Tool ' + $('Read Tool Call').first().json.toolName + ' is not available yet.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "85604d6f-4656-40fa-af44-115409bccdc3",
+      "name": "Unknown Tool Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        704,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## [TOOLS] Vapi Tools Router\nVapi sends a **tool-calls** message here when Ava uses a tool. The Switch picks the tool, each branch builds a `result` sentence, and **Reply to Vapi** answers `{\"results\":[{\"toolCallId\",\"result\"}]}`.\n\nAva reads `result` and says it to the caller.",
+        "height": 220,
+        "width": 600,
+        "color": 5
+      },
+      "id": "54d6b2dc-d435-4369-a18c-decf3d51f1ac",
+      "name": "Sticky Note f1a9889e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ]
+    },
+    {
+      "id": "8cb99972-efb5-41a9-9cfa-60e7aa8b2191",
+      "name": "Find Lead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        880
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP",
+          "cachedResultName": "Leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $('Read Tool Call').first().json.callerPhone || 'none' }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b4b39b5a-8c21-4208-9f7f-0b138d9fa547",
+      "name": "Find Customer Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        928,
+        880
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $('Read Tool Call').first().json.callerPhone || 'none' }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "Booked"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b7fce3e4-e627-43c3-bcc4-747f09b2dce4",
+      "name": "Build Lookup Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        880
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const call = $('Read Tool Call').first().json;\nconst zone = 'America/Chicago';\nconst now = DateTime.now().setZone(zone);\nconst lead = $('Find Lead').all().map(i => i.json).find(j => j.id) || null;\nconst appts = $input.all().map(i => i.json).filter(j => j.id && j.slot_start);\nconst upcoming = appts\n  .map(a => ({ a, t: DateTime.fromISO(a.slot_start, { zone }) }))\n  .filter(x => x.t.isValid && x.t > now)\n  .sort((x, y) => x.t - y.t);\n\nlet result;\nif (!call.callerPhone) {\n  result = 'Caller phone number is not available. Treat as a new caller and ask for their name.';\n} else if (!lead && !appts.length) {\n  result = 'No record found for this phone number. Treat as a new caller.';\n} else {\n  const name = (lead && lead.name) || (appts[0] && appts[0].name) || 'unknown';\n  const parts = ['Returning customer. Name: ' + name + '.'];\n  if (lead && lead.service) parts.push('Previous interest: ' + lead.service + '.');\n  if (lead && lead.zip) parts.push('ZIP: ' + lead.zip + '.');\n  if (upcoming.length) {\n    const n = upcoming[0];\n    parts.push('Upcoming inspection: ' + n.t.toFormat(\"cccc, LLLL d 'at' h:mm a\") + ' at ' + (n.a.address || 'address on file') + '.');\n  } else {\n    parts.push('No upcoming inspection booked.');\n  }\n  parts.push('Greet them by name and do not re-ask details you already have.');\n  result = parts.join(' ');\n}\nreturn [{ json: { toolCallId: call.toolCallId, result } }];"
+      }
+    },
+    {
+      "id": "e8c8b1c5-9c46-46ba-abfb-7e27f96b3314",
+      "name": "Send Confirmation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1808,
+        464
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "8txAiGDWQiM1kuXf",
+          "cachedResultName": "[A3] Booking Confirmation"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "appointment_id": "={{ $('Check Booking Details').item.json.appointment_id }}",
+            "name": "={{ $('Check Booking Details').item.json.name }}",
+            "phone": "={{ $('Check Booking Details').item.json.phone }}",
+            "email": "={{ $('Check Booking Details').item.json.email }}",
+            "address": "={{ $('Check Booking Details').item.json.address }}",
+            "slot_start": "={{ $('Check Booking Details').item.json.slot_start }}",
+            "slot_label": "={{ $('Check Booking Details').item.json.slot_label }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "slot_start",
+              "displayName": "slot_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "slot_label",
+              "displayName": "slot_label",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Vapi Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Read Tool Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Which Tool?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Tool?": {
+      "main": [
+        [
+          {
+            "node": "Get Booked Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Booking Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Booked Slots": {
+      "main": [
+        [
+          {
+            "node": "Find Two Free Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Two Free Slots": {
+      "main": [
+        [
+          {
+            "node": "Reply to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Booking Details": {
+      "main": [
+        [
+          {
+            "node": "Details Complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Details Complete?": {
+      "main": [
+        [
+          {
+            "node": "Look For Same Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Missing Details Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look For Same Slot": {
+      "main": [
+        [
+          {
+            "node": "Slot Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Free?": {
+      "main": [
+        [
+          {
+            "node": "Save Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slot Taken Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Appointment": {
+      "main": [
+        [
+          {
+            "node": "Booked Result",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booked Result": {
+      "main": [
+        [
+          {
+            "node": "Reply to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Taken Result": {
+      "main": [
+        [
+          {
+            "node": "Reply to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Missing Details Result": {
+      "main": [
+        [
+          {
+            "node": "Reply to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unknown Tool Result": {
+      "main": [
+        [
+          {
+            "node": "Reply to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lead": {
+      "main": [
+        [
+          {
+            "node": "Find Customer Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Customer Appointments": {
+      "main": [
+        [
+          {
+            "node": "Build Lookup Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Lookup Result": {
+      "main": [
+        [
+          {
+            "node": "Reply to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

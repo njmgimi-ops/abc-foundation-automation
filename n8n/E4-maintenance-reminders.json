@@ -1,0 +1,1076 @@
+{
+  "name": "[E4] Maintenance Reminders",
+  "nodes": [
+    {
+      "id": "a2fc28ff-87ad-40b3-960f-04d8334a14f8",
+      "name": "Maintenance Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/maintenance-signup",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "dcbda321-dca2-42c6-9c92-a1e1a6f85d49",
+      "name": "Get Signups",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "0048f5a1-fa2e-4f6d-be2c-fffc61107a6c",
+      "name": "Check Signup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// action = signup (form) | request (\"Request my visit\" link) | optout (\"Stop reminders\" link)\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation/maintenance.html';\nconst OFFICE_EMAIL = 'test-inbox@example.com'; // test inbox\nconst PHONE = '(214) 555-0142';\nconst MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];\nconst b = $('Maintenance Request').first().json.body || {};\nconst rows = $input.all().map(i => i.json).filter(r => r && r.signup_id);\nconst now = DateTime.now().setZone('America/Chicago');\nconst nowIso = now.toISO({ suppressMilliseconds: true });\nconst esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst fail = (message) => [{ json: { ok: false, op: 'none', email_kind: 'none', message } }];\nconst links = (r) => ({\n  request_url: SITE + '?id=' + encodeURIComponent(r.signup_id) + '&k=' + r.token + '&do=request',\n  optout_url: SITE + '?id=' + encodeURIComponent(r.signup_id) + '&k=' + r.token + '&do=optout'\n});\nconst action = String(b.action || 'signup');\n\nif (action === 'request' || action === 'optout') {\n  const row = rows.find(r => r.signup_id === String(b.id || ''));\n  if (!row || !row.token || String(b.k || '') !== row.token) return fail('This link is not valid. Please call us at ' + PHONE + '.');\n  if (action === 'optout') {\n    return [{ json: { ok: true, op: 'optout', email_kind: 'none', signup_id: row.signup_id, updated_at: nowIso,\n      message: 'Done. You will not get more yearly reminder emails. You can sign up again any time.' } }];\n  }\n  if (row.status !== 'Active') return fail('Your yearly reminders are turned off. Please call us at ' + PHONE + ' to book a check.');\n  if (row.visit_requested_at && now.diff(DateTime.fromISO(row.visit_requested_at), 'days').days < 7) {\n    return [{ json: { ok: true, op: 'none', email_kind: 'none', message: 'We already have your request. The office will contact you within 1 business day to pick a date.' } }];\n  }\n  return [{ json: { ok: true, op: 'request', email_kind: 'request', signup_id: row.signup_id, updated_at: nowIso,\n    office_email: OFFICE_EMAIL,\n    name_html: esc(row.name), phone: row.phone, email: row.email, address_html: esc(row.address),\n    sump: row.has_sump_pump, month_name: MONTHS[(Number(row.preferred_month) || 3) - 1],\n    message: 'Thanks! The office will contact you within 1 business day to pick a date for your check.' } }];\n}\nif (action !== 'signup') return fail('Unknown action.');\n\nconst name = String(b.name || '').trim().slice(0, 100);\nconst phone = String(b.phone || '').trim();\nconst email = String(b.email || '').trim().toLowerCase().slice(0, 150);\nconst address = String(b.address || '').trim().slice(0, 200);\nif (!name || !address) return fail('Please fill in your name and property address.');\nif (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return fail('Please enter a valid mobile number.');\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return fail('Please enter a valid email. We send the yearly reminder by email.');\nconst monthIdx = MONTHS.findIndex(m => m.toLowerCase() === String(b.preferredMonth || '').trim().toLowerCase());\nconst month = monthIdx >= 0 ? monthIdx + 1 : 3;\nconst sumpRaw = String(b.hasSumpPump == null ? '' : b.hasSumpPump).toLowerCase();\nconst sump = sumpRaw === 'true' ? 'yes' : sumpRaw === 'false' ? 'no' : 'unknown';\nconst yes = (v) => v === true || String(v).toLowerCase() === 'true' || v === 'on';\n\nconst existing = rows.find(r => r.phone === phone);\nconst signup_id = existing ? existing.signup_id : 'M-' + now.toFormat('yyMMdd') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();\nlet token = existing && existing.token ? existing.token : '';\nwhile (token.length < 32) token += Math.random().toString(16).slice(2);\ntoken = token.slice(0, 32);\n\n// first reminder: 14 days before the 1st of the chosen month (this year if still ahead, else next year)\nlet target = DateTime.fromObject({ year: now.year, month, day: 1 }, { zone: 'America/Chicago' });\nif (target.plus({ days: 27 }) < now) target = target.plus({ years: 1 });\nconst remindOn = DateTime.max(target.minus({ days: 14 }), now.plus({ days: 1 }).startOf('day'));\nconst monthName = MONTHS[month - 1];\n\nreturn [{ json: {\n  ok: true,\n  op: existing ? 'update' : 'insert',\n  email_kind: 'welcome',\n  signup_id, token,\n  created_at: nowIso, updated_at: nowIso,\n  name, phone, email, address,\n  has_sump_pump: sump,\n  preferred_month: month,\n  consent_sms: yes(b.consent_sms),\n  consent_ai_call: yes(b.consent_ai_call),\n  is_test: yes(b.is_test) || /test/i.test(name),\n  first_name: name.split(' ')[0],\n  first_name_html: esc(name.split(' ')[0]),\n  month_name: monthName,\n  remind_text: remindOn.toFormat('LLLL d'),\n  ...links({ signup_id, token }),\n  message: (existing ? 'Updated! ' : \"You're on the list! \") + 'We will email you around ' + remindOn.toFormat('LLLL d') + ', 2 weeks before your ' + monthName + ' check.'\n} }];"
+      }
+    },
+    {
+      "id": "1c367326-0ef8-4f94-9944-d4b33dc27f46",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        336
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "insert",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.op }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "insert"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "update",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.op }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "optout",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.op }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "optout"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "request",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.op }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "request"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "No change"
+        }
+      }
+    },
+    {
+      "id": "4fae35a1-8bd9-4437-9e51-301b0cc66be2",
+      "name": "Add Signup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "signup_id": "={{ $json.signup_id }}",
+            "token": "={{ $json.token }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}",
+            "name": "={{ $json.name }}",
+            "phone": "={{ $json.phone }}",
+            "email": "={{ $json.email }}",
+            "address": "={{ $json.address }}",
+            "has_sump_pump": "={{ $json.has_sump_pump }}",
+            "preferred_month": "={{ $json.preferred_month }}",
+            "consent_sms": "={{ $json.consent_sms }}",
+            "consent_ai_call": "={{ $json.consent_ai_call }}",
+            "status": "Active",
+            "is_test": "={{ $json.is_test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "signup_id",
+              "displayName": "signup_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "has_sump_pump",
+              "displayName": "has_sump_pump",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preferred_month",
+              "displayName": "preferred_month",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_sms",
+              "displayName": "consent_sms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_ai_call",
+              "displayName": "consent_ai_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_test",
+              "displayName": "is_test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d77f1c7b-d06f-4c6a-bd24-20f330ae88ea",
+      "name": "Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        384
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: $('Check Signup').first().json.ok, message: $('Check Signup').first().json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "5e5c285b-7d9f-4544-8624-3932c0e1cc33",
+      "name": "Update Signup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "signup_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.signup_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "updated_at": "={{ $json.updated_at }}",
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "address": "={{ $json.address }}",
+            "has_sump_pump": "={{ $json.has_sump_pump }}",
+            "preferred_month": "={{ $json.preferred_month }}",
+            "consent_sms": "={{ $json.consent_sms }}",
+            "consent_ai_call": "={{ $json.consent_ai_call }}",
+            "status": "Active",
+            "is_test": "={{ $json.is_test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "has_sump_pump",
+              "displayName": "has_sump_pump",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preferred_month",
+              "displayName": "preferred_month",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_sms",
+              "displayName": "consent_sms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_ai_call",
+              "displayName": "consent_ai_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_test",
+              "displayName": "is_test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6c615a63-a474-4bf2-b85d-d9afa8c54cd0",
+      "name": "Opt Out",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "signup_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.signup_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "Opted out",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4aabd7d1-d8a2-4d1a-9c14-c5b7e793b405",
+      "name": "Save Visit Request",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        576
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "signup_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.signup_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "visit_requested_at": "={{ $json.updated_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "visit_requested_at",
+              "displayName": "visit_requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a610a196-ee56-4166-9e68-aa5949b8cf94",
+      "name": "Which Email?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1344,
+        384
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "welcome",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Check Signup').first().json.email_kind }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "welcome"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "request",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Check Signup').first().json.email_kind }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "request"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "551f794a-2308-43cd-8bdc-bd92e4f16a6a",
+      "name": "Email Welcome",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        288
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Signup').first().json.email }}",
+        "subject": "You are signed up for your yearly foundation & drainage check",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Check Signup').first().json.first_name_html }},</p><p>Thanks for signing up. We will email you around <b>{{ $('Check Signup').first().json.remind_text }}</b>, about 2 weeks before your <b>{{ $('Check Signup').first().json.month_name }}</b> check, so you can pick a date.</p><p>Each year we check your sump pump and float switch, gutters and downspouts, grading around the slab, French drain outlets, and pier and elevation readings against last year.</p><p>Questions? Call us at (214) 555-0142.</p><p>ABC Foundation Repair</p><p style=\"font-size:12px;color:#666\"><a href=\"{{ $('Check Signup').first().json.optout_url }}\">Stop yearly reminder emails</a></p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "455a2129-10c6-4273-96c9-1304617d26ed",
+      "name": "Email Office",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        480
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Signup').first().json.office_email }}",
+        "subject": "={{ 'TASK: schedule yearly maintenance check - ' + $('Check Signup').first().json.name_html }}",
+        "emailType": "html",
+        "message": "=<p><b>{{ $('Check Signup').first().json.name_html }}</b> asked to book their yearly drainage &amp; foundation check ({{ $('Check Signup').first().json.month_name }}).</p><p>Phone: <a href=\"tel:{{ $('Check Signup').first().json.phone }}\">{{ $('Check Signup').first().json.phone }}</a> · Email: {{ $('Check Signup').first().json.email }}<br>Address: {{ $('Check Signup').first().json.address_html }}<br>Sump pump: {{ $('Check Signup').first().json.sump }}</p><p>Please contact them within 1 business day to pick a date (calls 8am-9pm their local time).</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Maintenance Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "0faf7c56-f1eb-41bb-ad63-eaab4500210d",
+      "name": "Daily 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        800
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0bd49233-3625-43ec-b035-a52dd9064ba7",
+      "name": "Get Active Signups",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "Active"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "cc7b4e85-8f43-4794-9e2f-427d41ed8030",
+      "name": "Due Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        800
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Due = today is between 14 days before the 1st of the chosen month and the end of that month,\n// and this year's reminder has not been sent yet.\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation/maintenance.html';\nconst MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];\nconst esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst today = DateTime.now().setZone('America/Chicago').startOf('day');\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  if (!r || !r.signup_id || !r.email || r.status !== 'Active') continue;\n  const month = Number(r.preferred_month) || 3;\n  for (const year of [today.year, today.year + 1]) {\n    const target = DateTime.fromObject({ year, month, day: 1 }, { zone: 'America/Chicago' });\n    if (today < target.minus({ days: 14 }) || today > target.endOf('month')) continue;\n    if (Number(r.last_reminder_year) === year) continue;\n    const q = '?id=' + encodeURIComponent(r.signup_id) + '&k=' + r.token;\n    out.push({ json: {\n      signup_id: r.signup_id,\n      email: r.email,\n      first_name_html: esc(String(r.name || 'there').split(' ')[0]),\n      month_name: MONTHS[month - 1],\n      year,\n      sump_line: r.has_sump_pump === 'yes' ? '<p>Because you have a sump pump, we will also test-run it and check the float switch.</p>' : '',\n      request_url: SITE + q + '&do=request',\n      optout_url: SITE + q + '&do=optout'\n    } });\n    break;\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "3f6b3531-50d6-43bd-b58a-2def255ffd04",
+      "name": "Email Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        800
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ 'Time for your yearly drainage & foundation check (' + $json.month_name + ')' }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $json.first_name_html }},</p><p>Your yearly drainage and foundation check is coming up in <b>{{ $json.month_name }}</b>. Catching drainage problems early protects your foundation and keeps your warranty conditions met.</p>{{ $json.sump_line }}<p><a href=\"{{ $json.request_url }}\" style=\"background:#1d4ed8;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px\">Request my visit</a></p><p>Or call us at (214) 555-0142.</p><p>ABC Foundation Repair</p><p style=\"font-size:12px;color:#666\"><a href=\"{{ $json.optout_url }}\">Stop yearly reminder emails</a></p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "987ed3ab-a333-4653-b12d-9d280628796c",
+      "name": "Mark Reminder Sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WPayAN3wIwHU5KW8",
+          "cachedResultName": "Maintenance"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "signup_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Due Reminders').item.json.signup_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "last_reminder_year": "={{ $('Due Reminders').item.json.year }}",
+            "last_reminder_at": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "last_reminder_year",
+              "displayName": "last_reminder_year",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reminder_at",
+              "displayName": "last_reminder_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Maintenance Request": {
+      "main": [
+        [
+          {
+            "node": "Get Signups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Signups": {
+      "main": [
+        [
+          {
+            "node": "Check Signup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Signup": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Add Signup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Signup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Opt Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Visit Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Signup": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply": {
+      "main": [
+        [
+          {
+            "node": "Which Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Signup": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Opt Out": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Visit Request": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Email?": {
+      "main": [
+        [
+          {
+            "node": "Email Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Office",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Active Signups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Signups": {
+      "main": [
+        [
+          {
+            "node": "Due Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due Reminders": {
+      "main": [
+        [
+          {
+            "node": "Email Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

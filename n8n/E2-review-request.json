@@ -1,0 +1,555 @@
+{
+  "name": "[E2] Review Request",
+  "nodes": [
+    {
+      "id": "9d932953-9c59-411e-8064-a4747b422eb0",
+      "name": "Job Done Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "authentication": "none",
+        "formTitle": "Mark a job as completed",
+        "formDescription": "For the ABC office. The customer gets the review request email the next morning at 11am (Dallas time).",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Appointment ID",
+              "fieldName": "appointment_id",
+              "fieldType": "text",
+              "placeholder": "APT-1795719343810",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Proposal ID (optional)",
+              "fieldName": "proposal_id",
+              "fieldType": "text",
+              "placeholder": "P-261129-ABCD"
+            },
+            {
+              "fieldLabel": "Test job",
+              "fieldName": "is_test",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes, this is a test"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Mark completed",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Saved. The customer gets the review request email tomorrow at 11am. If something is wrong (for example the appointment ID), the office gets an email explaining what to fix."
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "6ef48b0c-d48b-4eb5-9f6a-e2976d14b9a4",
+      "name": "Get Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c6c4b8cf-687f-42ae-bcd7-671111d18b3f",
+      "name": "Build Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst f = $('Job Done Form').first().json;\nconst pick = (name, label) => (f[name] !== undefined ? f[name] : f[label]);\nconst apptId = String(pick('appointment_id', 'Appointment ID') || '').trim();\nconst row = $input.all().map(i => i.json).find(r => r && r.appointment_id === apptId);\nif (!row) return [{ json: { ok: false, appointment_id: apptId, message: 'Appointment ' + apptId + ' was not found. Check the ID and submit the form again.' } }];\n\nlet token = '';\ntry { token = require('crypto').randomBytes(16).toString('hex'); }\ncatch (e) { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; for (let i = 0; i < 32; i++) token += a[Math.floor(Math.random() * a.length)]; }\nconst now = DateTime.now().setZone(TZ);\nreturn [{ json: {\n  ok: true,\n  job_id: 'J-' + now.toFormat('yyMMdd') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),\n  appointment_id: apptId,\n  proposal_id: String(pick('proposal_id', 'Proposal ID (optional)') || '').trim(),\n  name: row.name || '',\n  phone: row.phone || '',\n  email: (row.confirmation_sent_to || '').includes('@') ? row.confirmation_sent_to : '',\n  address: row.address || '',\n  completed_at: now.toISO({ suppressMilliseconds: true }),\n  token,\n  is_test: [].concat(pick('is_test', 'Test job') || []).length > 0\n} }];"
+      }
+    },
+    {
+      "id": "4e6a49ba-8528-45fd-8274-bc50d1c874b7",
+      "name": "Job OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "70dc9199-2297-4f5e-8b4b-82c9472b825e",
+      "name": "Save Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        -96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.job_id }}",
+            "appointment_id": "={{ $json.appointment_id }}",
+            "proposal_id": "={{ $json.proposal_id }}",
+            "name": "={{ $json.name }}",
+            "phone": "={{ $json.phone }}",
+            "email": "={{ $json.email }}",
+            "address": "={{ $json.address }}",
+            "status": "Completed",
+            "completed_at": "={{ $json.completed_at }}",
+            "token": "={{ $json.token }}",
+            "referrals_count": 0,
+            "is_test": "={{ $json.is_test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "job_id",
+              "displayName": "job_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "proposal_id",
+              "displayName": "proposal_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completed_at",
+              "displayName": "completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "referrals_count",
+              "displayName": "referrals_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_test",
+              "displayName": "is_test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "19e4043f-46f4-4980-8c05-d2ef12fa6e32",
+      "name": "Email Job Error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "test-inbox@example.com",
+        "subject": "={{ 'Job NOT saved for ' + ($json.appointment_id || 'unknown appointment') }}",
+        "emailType": "text",
+        "message": "={{ 'The job-done form was submitted but nothing was saved.\\n\\nReason: ' + $json.message }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Office Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "ed504474-c401-488b-a885-58ff88cff397",
+      "name": "Daily 11am Dallas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 11,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a56b4dd2-725e-4db7-a1ab-f26a02d31bb2",
+      "name": "Get Completed Jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "review_requested_at",
+              "condition": "isEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "b677d2de-9bfe-45f2-aa81-58b28ab46f33",
+      "name": "Pick Due Reviews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Every completed job gets the SAME review email the day after completion (no rating filter: Google policy).\nconst TZ = 'America/Chicago';\nconst TEST_INBOX = 'test-inbox@example.com';\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation';\nconst today = DateTime.now().setZone(TZ).startOf('day');\nconst esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (!r.job_id || !r.token || r.review_requested_at) continue;\n  if (!['Completed', 'Paid'].includes(r.status)) continue;\n  const done = DateTime.fromISO(String(r.completed_at || ''), { setZone: true }).setZone(TZ).startOf('day');\n  if (!done.isValid || done >= today) continue;\n  const first = (r.name || '').trim().split(' ')[0];\n  const link = SITE + '/review.html?job=' + encodeURIComponent(r.job_id) + '&k=' + r.token + (first ? '&name=' + encodeURIComponent(first) : '');\n  out.push({ json: {\n    job_id: r.job_id,\n    send_to: (r.email || '').includes('@') ? r.email : TEST_INBOX,\n    first_name: esc(first || 'there'),\n    link\n  } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "bcf60b51-7ca5-4a8d-ae42-74500e367aec",
+      "name": "Send Review Request",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        320
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.send_to }}",
+        "subject": "How did we do on your foundation repair?",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $json.first_name }},</p><p>Thank you for choosing ABC Foundation Repair. We hope everything went smoothly.</p><p>Would you take a minute to share your honest experience on Google? Good or bad, every review helps other Dallas homeowners and helps us improve.</p><p><a href=\"{{ $json.link }}\">Leave a review</a></p><p>On the same page you can also send private feedback straight to the owner, or tell us about a friend or neighbor with foundation problems.</p><p>ABC Foundation Repair<br>Dallas-Fort Worth · (214) 555-0142</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "9cb8ff64-4669-45d5-a261-453e51448787",
+      "name": "Mark Review Requested",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick Due Reviews').item.json.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "review_requested_at": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "review_requested_at",
+              "displayName": "review_requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Job Done Form": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments": {
+      "main": [
+        [
+          {
+            "node": "Build Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Job": {
+      "main": [
+        [
+          {
+            "node": "Job OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Job Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 11am Dallas": {
+      "main": [
+        [
+          {
+            "node": "Get Completed Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Completed Jobs": {
+      "main": [
+        [
+          {
+            "node": "Pick Due Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Due Reviews": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Request": {
+      "main": [
+        [
+          {
+            "node": "Mark Review Requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

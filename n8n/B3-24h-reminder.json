@@ -1,0 +1,209 @@
+{
+  "name": "[B3] 24h Reminder",
+  "nodes": [
+    {
+      "id": "3701ab48-818b-42be-9c5f-939c45acac75",
+      "name": "Daily 9am Dallas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "081ea0bb-2958-4b2f-b06e-1ad7db0974fb",
+      "name": "Get Booked Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "Booked"
+            },
+            {
+              "keyName": "reminder_sent_at",
+              "condition": "isEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "e70a1c97-bf45-46d9-a91f-505ccd18eadb",
+      "name": "Pick Tomorrow Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst TEST_INBOX = 'test-inbox@example.com';\nconst tomorrow = DateTime.now().setZone(TZ).plus({ days: 1 }).toISODate();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (!r.slot_start) continue;\n  const slot = DateTime.fromISO(r.slot_start, { setZone: true }).setZone(TZ);\n  if (!slot.isValid || slot.toISODate() !== tomorrow) continue;\n  const email = (r.confirmation_sent_to || '').includes('@') ? r.confirmation_sent_to : TEST_INBOX;\n  out.push({ json: {\n    appointment_id: r.appointment_id,\n    first_name: (r.name || 'there').trim().split(' ')[0],\n    address: r.address || '',\n    send_to: email,\n    slot_label: slot.toFormat(\"cccc, LLL d 'at' h:mm a\"),\n    upload_link: 'https://njmgimi-ops.github.io/abc-foundation-automation/upload.html?appt=' + encodeURIComponent(r.appointment_id)\n  } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "24965486-32bd-4aa9-ae20-f0564e4f054b",
+      "name": "Send Reminder Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        128
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.send_to }}",
+        "subject": "={{ 'Reminder: your foundation inspection is tomorrow - ' + $json.slot_label }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $json.first_name }},</p><p>A friendly reminder from ABC Foundation Repair: your free foundation inspection is <b>tomorrow</b>.</p><ul><li><b>When:</b> {{ $json.slot_label }} (Dallas time)</li><li><b>Where:</b> {{ $json.address }}</li><li><b>Reference:</b> {{ $json.appointment_id }}</li></ul><p>Please make sure someone 18+ is home and the inspector can reach the outside walls and any interior cracks.</p><p>Photos help us prepare: <a href=\"{{ $json.upload_link }}\">{{ $json.upload_link }}</a></p><p>Need a different time? Just reply to this email or call us.</p><p>ABC Foundation Repair<br>Dallas-Fort Worth</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "51ec9412-aab2-4d59-9cb9-6ba378856873",
+      "name": "Mark Reminder Sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        128
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick Tomorrow Slots').item.json.appointment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "reminder_sent_at": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "reminder_sent_at",
+              "displayName": "reminder_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 9am Dallas": {
+      "main": [
+        [
+          {
+            "node": "Get Booked Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Booked Appointments": {
+      "main": [
+        [
+          {
+            "node": "Pick Tomorrow Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Tomorrow Slots": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

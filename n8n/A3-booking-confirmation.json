@@ -1,0 +1,355 @@
+{
+  "name": "[A3] Booking Confirmation",
+  "nodes": [
+    {
+      "id": "be348355-ccfe-4b1d-8c4b-bbc6d24fa393",
+      "name": "New Booking",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "appointment_id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "phone",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "address",
+              "type": "string"
+            },
+            {
+              "name": "slot_start",
+              "type": "string"
+            },
+            {
+              "name": "slot_label",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a16c6d83-0bf7-4bde-9715-8251b60d0996",
+      "name": "Prepare Confirmation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "test_inbox",
+              "value": "test-inbox@example.com",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "send_to",
+              "value": "={{ ($json.email || '').includes('@') ? $json.email : 'test-inbox@example.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "c3",
+              "name": "slot_end",
+              "value": "={{ DateTime.fromISO($json.slot_start, { zone: 'America/Chicago' }).plus({ hours: 1 }).toISO({ suppressMilliseconds: true }) }}",
+              "type": "string"
+            },
+            {
+              "id": "c4",
+              "name": "upload_link",
+              "value": "={{ 'https://njmgimi-ops.github.io/abc-foundation-automation/upload.html?appt=' + encodeURIComponent($json.appointment_id) }}",
+              "type": "string"
+            },
+            {
+              "id": "c5",
+              "name": "first_name",
+              "value": "={{ ($json.name || 'there').trim().split(' ')[0] }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2071f19e-7775-4283-9a6f-87f2f4b8c400",
+      "name": "Add To Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        496,
+        128
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "start": "={{ $json.slot_start }}",
+        "end": "={{ $json.slot_end }}",
+        "useDefaultReminders": true,
+        "additionalFields": {
+          "summary": "={{ \"Foundation inspection - \" + $json.name }}",
+          "location": "={{ $json.address }}",
+          "description": "={{ \"Appointment: \" + $json.appointment_id + \"\\nCustomer: \" + $json.name + \"\\nPhone: \" + $json.phone + \"\\nAddress: \" + $json.address + \"\\nBooked by: Ava (Vapi)\" }}",
+          "sendUpdates": "none"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "CRiMki2GxLFRKNhZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "id": "6c821794-8294-48f6-a460-0565901fc25a",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        128
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Prepare Confirmation').item.json.send_to }}",
+        "subject": "={{ 'Your foundation inspection is booked - ' + $('Prepare Confirmation').item.json.slot_label }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Prepare Confirmation').item.json.first_name }},</p><p>Thanks for calling ABC Foundation Repair. Your free foundation inspection is booked:</p><ul><li><b>When:</b> {{ $('Prepare Confirmation').item.json.slot_label }} (Dallas time)</li><li><b>Where:</b> {{ $('Prepare Confirmation').item.json.address }}</li><li><b>Reference:</b> {{ $('Prepare Confirmation').item.json.appointment_id }}</li></ul><p>The inspection takes about an hour. Please make sure someone 18+ is home and the inspector can reach the outside walls and any interior cracks.</p><p><b>Help us prepare:</b> send photos of the cracks or sticking doors here: <a href=\"{{ $('Prepare Confirmation').item.json.upload_link }}\">{{ $('Prepare Confirmation').item.json.upload_link }}</a></p><p>Need a different time? Just reply to this email or call us.</p><p>ABC Foundation Repair<br>Dallas-Fort Worth</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "bea98e18-305e-4cf6-abd0-1ded44831800",
+      "name": "Save Event Id",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        128
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Prepare Confirmation').item.json.appointment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "calendar_event_id": "={{ $('Add To Calendar').item.json.id }}",
+            "confirmation_sent_to": "={{ $('Prepare Confirmation').item.json.send_to }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "calendar_event_id",
+              "displayName": "calendar_event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confirmation_sent_to",
+              "displayName": "confirmation_sent_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cfb3ce9a-9362-4acc-899f-ee55e9fbf8cc",
+      "name": "Sticky Note 66fd0bf7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ],
+      "parameters": {
+        "content": "## [A3] Booking Confirmation\nCalled by **[TOOLS] Vapi Tools Router** after a booking is saved (does not slow down Ava).\n\n1. Adds a 1-hour event to Google Calendar\n2. Emails the customer the time, address and photo-upload link\n3. Saves the Calendar event id on the Appointments row\n\nNo customer email yet? It goes to the **test inbox** set in Prepare Confirmation.",
+        "color": 5,
+        "width": 520,
+        "height": 260
+      }
+    },
+    {
+      "id": "f110b8b4-20be-4fe0-9e8d-b5d17a3dfe72",
+      "name": "Property Lookup",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        128
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "VfPT6JR9S2uoecYT"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "appointment_id": "={{ $('Prepare Confirmation').item.json.appointment_id }}",
+            "force": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "force",
+              "displayName": "force",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "New Booking": {
+      "main": [
+        [
+          {
+            "node": "Prepare Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Add To Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add To Calendar": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Save Event Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Event Id": {
+      "main": [
+        [
+          {
+            "node": "Property Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

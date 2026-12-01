@@ -1,0 +1,1020 @@
+{
+  "name": "[D3] Permit & 811",
+  "nodes": [
+    {
+      "id": "3de00ce7-5351-4960-86e8-efb2b4a29884",
+      "name": "Sticky Note 3de00ce7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        1088
+      ],
+      "parameters": {
+        "content": "## [D3] Permit & 811\nPOST `abc/job-sold` {jobId, address, plannedDigDate, name, phone, workDone, isTest} → Jobs row status Permitting + coordinator email with the 811 window and the city permit task.\nJob page (website ops-job.html): GET `abc/job-compliance-data`, POST `abc/job-compliance` {job, k, step 811|utilities|permit}.\n811 legal start = call time + 2 business days (weekends/holidays skipped). When all 3 steps are done: status Ready to schedule (D4 gate) + email.\nDaily 8 AM digest of jobs still waiting.",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "0aec923e-ad2c-42bb-bb29-de618feb17e8",
+      "name": "Job Sold",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/job-sold",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "35cdd9b1-094b-4987-b442-f2e361d4cc95",
+      "name": "Find Sold Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.jobId || $json.body.job_id || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "19b589af-e221-4ee7-86ef-57c25a80db01",
+      "name": "Plan Permit & 811",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst COORDINATOR_EMAIL = 'test-inbox@example.com'; // test inbox until a real permit coordinator exists\nconst OPS_PAGE = 'https://njmgimi-ops.github.io/abc-foundation-automation/ops-job.html';\n// Texas811 / Texas Utilities Code 251: notify at least 48 hours before digging, weekends and legal holidays not counted.\n// Holiday list is a placeholder: check the Texas811 holiday calendar each year.\nconst HOLIDAYS = new Set(['2026-11-26','2026-11-27','2026-12-24','2026-12-25','2027-01-01','2027-05-31','2027-07-05','2027-09-06','2027-11-25','2027-11-26','2027-12-24','2027-12-31']);\nconst str = v => String(v == null ? '' : v).trim();\nconst esc = s => str(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst isBiz = d => d.weekday <= 5 && !HOLIDAYS.has(d.toISODate());\nconst toBizStart = d => { let x = d; if (!isBiz(x)) { x = x.startOf('day'); while (!isBiz(x)) x = x.plus({ days: 1 }); } return x; };\nconst addBiz = (d, n) => { let x = toBizStart(d), k = 0; while (k < n) { x = x.plus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst subBiz = (d, n) => { let x = d, k = 0; while (k < n) { x = x.minus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst parseDay = s => { const d = DateTime.fromISO(str(s).slice(0, 10), { zone: TZ }); return d.isValid ? d : null; };\nconst parseTs = s => { if (!str(s)) return null; const d = DateTime.fromISO(str(s), { zone: TZ }); return d.isValid ? d : null; };\nconst fmtDay = d => d ? d.toFormat('ccc, LLL d') : '';\nconst fmtTs = d => d ? d.toFormat('ccc, LLL d, h:mm a') : '';\nfunction cityOf(address) {\n  const parts = str(address).split(',').map(p => p.trim()).filter(Boolean);\n  for (let i = parts.length - 1; i >= 1; i--) {\n    if (/^(tx|texas)?\\s*\\d{5}(-\\d{4})?$/i.test(parts[i]) || /^(tx|texas)$/i.test(parts[i])) continue;\n    return parts[i].replace(/\\s+(tx|texas)(\\s+\\d{5}(-\\d{4})?)?$/i, '');\n  }\n  return '';\n}\nfunction steps(r, now) {\n  const ready = parseTs(r.texas811_ready_date);\n  const s = [\n    { key: '811', label: 'Texas811 ticket opened', done: !!str(r.texas811_ticket),\n      detail: str(r.texas811_ticket) ? 'Ticket ' + str(r.texas811_ticket) + ', called ' + fmtTs(parseTs(r.texas811_called_at)) + '. Legal start ' + fmtTs(ready) : 'Open a ticket at texas811.org or dial 811' },\n    { key: 'utilities', label: 'All utilities responded and marked', done: !!str(r.utilities_clear_at),\n      detail: str(r.utilities_clear_at) ? 'Confirmed ' + fmtTs(parseTs(r.utilities_clear_at))\n        : (!str(r.texas811_ticket) ? 'After the 811 ticket' : (ready && now < ready ? 'Wait until ' + fmtTs(ready) + ', then check every utility responded' : 'Check the ticket: every utility responded / marks on site')) },\n    { key: 'permit', label: 'City permit approved' + (str(r.permit_city) ? ' (' + str(r.permit_city) + ')' : ''), done: !!str(r.permit_approved_at),\n      detail: str(r.permit_approved_at) ? 'Permit ' + str(r.permit_number) + ', approved ' + fmtTs(parseTs(r.permit_approved_at)) : 'Apply with the job packet; record the permit number when approved' }\n  ];\n  return s;\n}\nfunction opsUrl(r) { return OPS_PAGE + '?job=' + encodeURIComponent(r.job_id) + '&k=' + encodeURIComponent(r.ops_token); }\n\nconst b = $('Job Sold').first().json.body || {};\nconst existing = $input.all().map(i => i.json).find(r => r && r.job_id);\nconst now = DateTime.now().setZone(TZ);\nconst force = str(b.force) === 'true';\nif (existing && str(existing.sold_at) && !force)\n  return [{ json: { action: 'stop', ok: true, job_id: existing.job_id, message: 'Job ' + existing.job_id + ' is already in permitting since ' + existing.sold_at + '. Nothing sent again (send force=true to resend).' } }];\nconst address = str(b.address) || str(existing && existing.address);\nif (!address) return [{ json: { action: 'stop', ok: false, message: 'address is required' } }];\nconst jobId = str(b.jobId || b.job_id) || ('J-' + now.toFormat('yyLLdd') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase());\nconst token = str(existing && existing.ops_token) || [0,0,0,0].map(() => Math.random().toString(16).slice(2, 10)).join('');\nconst plannedRaw = str(b.plannedDigDate || b.planned_dig_date) || str(existing && existing.planned_dig_date);\nconst planned = parseDay(plannedRaw);\nconst city = cityOf(address) || 'the city';\nconst legalIfToday = addBiz(now, 2);\nconst warnings = [];\nlet window811 = 'Open it today.';\nif (planned) {\n  const latest = subBiz(planned, 2);\n  const earliest = planned.minus({ days: 14 });\n  if (planned.endOf('day') < legalIfToday)\n    warnings.push('Planned dig date ' + fmtDay(planned) + ' is too early: an 811 ticket opened now is only legal from ' + fmtTs(legalIfToday) + '. Move the dig date.');\n  window811 = now < earliest\n    ? 'Open it between ' + fmtDay(earliest) + ' and ' + fmtDay(latest) + ' (Texas: no more than 14 days and at least 2 business days before digging).'\n    : 'Open it today: the last safe day is ' + fmtDay(latest) + '.';\n  if (now > latest) window811 = 'Open it today.';\n} else warnings.push('No planned dig date yet. Ask the office for one; the 811 ticket must be opened 2 to 14 days before digging.');\n\nconst r = {\n  job_id: jobId,\n  proposal_id: str(b.proposalId || b.proposal_id) || str(existing && existing.proposal_id),\n  appointment_id: str(b.appointmentId) || str(existing && existing.appointment_id),\n  name: str(b.name) || str(existing && existing.name),\n  phone: str(b.phone) || str(existing && existing.phone),\n  email: str(b.email) || str(existing && existing.email),\n  address,\n  work_done: str(b.workDone || b.scope) || str(existing && existing.work_done),\n  piers: Number(b.piers || (existing && existing.piers)) || null,\n  status: 'Permitting',\n  permit_status: 'Needed',\n  permit_city: city,\n  planned_dig_date: planned ? planned.toISODate() : '',\n  sold_at: now.toISO(),\n  ops_token: token,\n  is_test: str(b.isTest || b.is_test) === 'true' || (existing ? existing.is_test === true : false)\n};\nconst ops = opsUrl(r);\nconst maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);\nconst permitSearch = 'https://www.google.com/search?q=' + encodeURIComponent(city + ' TX foundation repair building permit');\nconst li = (t, d) => '<li style=\"margin-bottom:10px\"><b>' + t + '</b><br>' + d + '</li>';\nconst html = '<p>Job <b>' + esc(jobId) + '</b> was sold. Crew scheduling stays locked until the 3 steps below are done.</p>'\n  + (warnings.length ? '<p style=\"color:#b00\"><b>Check first:</b><br>' + warnings.map(esc).join('<br>') + '</p>' : '')\n  + '<table style=\"font-size:14px;border-collapse:collapse\">'\n  + '<tr><td style=\"padding:3px 10px 3px 0;color:#666\">Customer</td><td>' + esc(r.name) + (r.phone ? ' &middot; ' + esc(r.phone) : '') + '</td></tr>'\n  + '<tr><td style=\"padding:3px 10px 3px 0;color:#666\">Address</td><td><a href=\"' + maps + '\">' + esc(address) + '</a></td></tr>'\n  + '<tr><td style=\"padding:3px 10px 3px 0;color:#666\">City</td><td>' + esc(city) + '</td></tr>'\n  + '<tr><td style=\"padding:3px 10px 3px 0;color:#666\">Planned dig</td><td>' + esc(planned ? fmtDay(planned) : 'not set') + '</td></tr>'\n  + (r.work_done ? '<tr><td style=\"padding:3px 10px 3px 0;color:#666\">Scope</td><td>' + esc(r.work_done) + (r.piers ? ' (' + r.piers + ' piers)' : '') + '</td></tr>' : '')\n  + '</table><ol style=\"font-size:14px\">'\n  + li('1. Texas811 ticket', esc(window811) + ' <a href=\"https://www.texas811.org\">texas811.org</a> or dial 811. Then enter the ticket number on the job page.')\n  + li('2. Utilities marked', 'After the legal start time, check every utility on the ticket responded (positive response) and the marks are on site. Then tick it on the job page.')\n  + li('3. City permit (' + esc(city) + ')', 'Apply with the job packet (address, scope, engineer letter if needed). <a href=\"' + permitSearch + '\">Find the ' + esc(city) + ' permit page</a>. Enter the permit number when approved.')\n  + '</ol><p><a href=\"' + ops + '\" style=\"display:inline-block;background:#1d4ed8;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none\">Open the job page</a></p>'\n  + '<p style=\"color:#666;font-size:12px\">Never dig without a valid 811 ticket and marks. A reminder comes every morning until all 3 steps are done.</p>';\nreturn [{ json: { action: 'save', ok: true, exists: !!existing, row: r, ops_url: ops, warnings,\n  email_to: COORDINATOR_EMAIL, subject: 'Permit + 811 needed: ' + jobId + ' - ' + address, html,\n  message: 'Job ' + jobId + ' moved to Permitting. Coordinator emailed.' } }];"
+      }
+    },
+    {
+      "id": "3aa65b79-817b-4268-8c88-c4393fd1d807",
+      "name": "Save?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "save",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "af2027ca-bf2d-406f-876a-f76a8772786f",
+      "name": "Job Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.exists }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "069493e4-4270-42ab-b279-cf89060ddad0",
+      "name": "Update Sold Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.row.job_id }}",
+            "proposal_id": "={{ $json.row.proposal_id }}",
+            "appointment_id": "={{ $json.row.appointment_id }}",
+            "name": "={{ $json.row.name }}",
+            "phone": "={{ $json.row.phone }}",
+            "email": "={{ $json.row.email }}",
+            "address": "={{ $json.row.address }}",
+            "work_done": "={{ $json.row.work_done }}",
+            "piers": "={{ $json.row.piers }}",
+            "status": "={{ $json.row.status }}",
+            "permit_status": "={{ $json.row.permit_status }}",
+            "permit_city": "={{ $json.row.permit_city }}",
+            "planned_dig_date": "={{ $json.row.planned_dig_date }}",
+            "sold_at": "={{ $json.row.sold_at }}",
+            "ops_token": "={{ $json.row.ops_token }}",
+            "is_test": "={{ $json.row.is_test }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "46ec63d8-524e-45bc-8d72-50949159776f",
+      "name": "Email Permit Coordinator",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Plan Permit & 811').first().json.email_to }}",
+        "subject": "={{ $('Plan Permit & 811').first().json.subject }}",
+        "emailType": "html",
+        "message": "={{ $('Plan Permit & 811').first().json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Permits"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "900e21ee-c3c4-43d2-b2c2-e1213f3a2018",
+      "name": "Insert Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.row.job_id }}",
+            "proposal_id": "={{ $json.row.proposal_id }}",
+            "appointment_id": "={{ $json.row.appointment_id }}",
+            "name": "={{ $json.row.name }}",
+            "phone": "={{ $json.row.phone }}",
+            "email": "={{ $json.row.email }}",
+            "address": "={{ $json.row.address }}",
+            "work_done": "={{ $json.row.work_done }}",
+            "piers": "={{ $json.row.piers }}",
+            "status": "={{ $json.row.status }}",
+            "permit_status": "={{ $json.row.permit_status }}",
+            "permit_city": "={{ $json.row.permit_city }}",
+            "planned_dig_date": "={{ $json.row.planned_dig_date }}",
+            "sold_at": "={{ $json.row.sold_at }}",
+            "ops_token": "={{ $json.row.ops_token }}",
+            "is_test": "={{ $json.row.is_test }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "beb2e9cb-1131-48db-861e-ae543271b04d",
+      "name": "Reply Sold Stop",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: $json.ok, job_id: $json.job_id, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "3709f0fa-2ce7-412e-97fe-f28777745fd2",
+      "name": "Reply Sold",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1500,
+        450
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, job_id: $('Plan Permit & 811').first().json.row.job_id, message: $('Plan Permit & 811').first().json.message, warnings: $('Plan Permit & 811').first().json.warnings }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "47590e0c-c2fe-4965-9ed3-669f3cd92679",
+      "name": "Job Page Data",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "abc/job-compliance-data",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "e0490ac2-fd1c-4a03-b722-40a92b3f6458",
+      "name": "Find Page Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.query.job || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e2637970-961c-4138-b7f2-a98bb9d3657b",
+      "name": "Job Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst COORDINATOR_EMAIL = 'test-inbox@example.com'; // test inbox until a real permit coordinator exists\nconst OPS_PAGE = 'https://njmgimi-ops.github.io/abc-foundation-automation/ops-job.html';\n// Texas811 / Texas Utilities Code 251: notify at least 48 hours before digging, weekends and legal holidays not counted.\n// Holiday list is a placeholder: check the Texas811 holiday calendar each year.\nconst HOLIDAYS = new Set(['2026-11-26','2026-11-27','2026-12-24','2026-12-25','2027-01-01','2027-05-31','2027-07-05','2027-09-06','2027-11-25','2027-11-26','2027-12-24','2027-12-31']);\nconst str = v => String(v == null ? '' : v).trim();\nconst esc = s => str(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst isBiz = d => d.weekday <= 5 && !HOLIDAYS.has(d.toISODate());\nconst toBizStart = d => { let x = d; if (!isBiz(x)) { x = x.startOf('day'); while (!isBiz(x)) x = x.plus({ days: 1 }); } return x; };\nconst addBiz = (d, n) => { let x = toBizStart(d), k = 0; while (k < n) { x = x.plus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst subBiz = (d, n) => { let x = d, k = 0; while (k < n) { x = x.minus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst parseDay = s => { const d = DateTime.fromISO(str(s).slice(0, 10), { zone: TZ }); return d.isValid ? d : null; };\nconst parseTs = s => { if (!str(s)) return null; const d = DateTime.fromISO(str(s), { zone: TZ }); return d.isValid ? d : null; };\nconst fmtDay = d => d ? d.toFormat('ccc, LLL d') : '';\nconst fmtTs = d => d ? d.toFormat('ccc, LLL d, h:mm a') : '';\nfunction cityOf(address) {\n  const parts = str(address).split(',').map(p => p.trim()).filter(Boolean);\n  for (let i = parts.length - 1; i >= 1; i--) {\n    if (/^(tx|texas)?\\s*\\d{5}(-\\d{4})?$/i.test(parts[i]) || /^(tx|texas)$/i.test(parts[i])) continue;\n    return parts[i].replace(/\\s+(tx|texas)(\\s+\\d{5}(-\\d{4})?)?$/i, '');\n  }\n  return '';\n}\nfunction steps(r, now) {\n  const ready = parseTs(r.texas811_ready_date);\n  const s = [\n    { key: '811', label: 'Texas811 ticket opened', done: !!str(r.texas811_ticket),\n      detail: str(r.texas811_ticket) ? 'Ticket ' + str(r.texas811_ticket) + ', called ' + fmtTs(parseTs(r.texas811_called_at)) + '. Legal start ' + fmtTs(ready) : 'Open a ticket at texas811.org or dial 811' },\n    { key: 'utilities', label: 'All utilities responded and marked', done: !!str(r.utilities_clear_at),\n      detail: str(r.utilities_clear_at) ? 'Confirmed ' + fmtTs(parseTs(r.utilities_clear_at))\n        : (!str(r.texas811_ticket) ? 'After the 811 ticket' : (ready && now < ready ? 'Wait until ' + fmtTs(ready) + ', then check every utility responded' : 'Check the ticket: every utility responded / marks on site')) },\n    { key: 'permit', label: 'City permit approved' + (str(r.permit_city) ? ' (' + str(r.permit_city) + ')' : ''), done: !!str(r.permit_approved_at),\n      detail: str(r.permit_approved_at) ? 'Permit ' + str(r.permit_number) + ', approved ' + fmtTs(parseTs(r.permit_approved_at)) : 'Apply with the job packet; record the permit number when approved' }\n  ];\n  return s;\n}\nfunction opsUrl(r) { return OPS_PAGE + '?job=' + encodeURIComponent(r.job_id) + '&k=' + encodeURIComponent(r.ops_token); }\n\nconst q = $('Job Page Data').first().json.query || {};\nconst r = $input.all().map(i => i.json).find(x => x && x.job_id);\nif (!r || !str(r.ops_token) || str(q.k) !== str(r.ops_token)) return [{ json: { ok: false, message: 'This job link is not valid.' } }];\nconst now = DateTime.now().setZone(TZ);\nreturn [{ json: { ok: true, job: {\n  job_id: r.job_id, name: r.name, phone: r.phone, address: r.address, city: r.permit_city, status: r.status,\n  planned_dig_date: r.planned_dig_date, work_done: r.work_done, piers: r.piers,\n  texas811_ticket: r.texas811_ticket, texas811_ready_date: r.texas811_ready_date, permit_number: r.permit_number,\n  ready: !!str(r.compliance_ready_at), ready_at: r.compliance_ready_at,\n  crew_date: r.crew_date, crew_lead: r.crew_lead, materials: r.materials_json,\n  steps: steps(r, now)\n} } }];"
+      }
+    },
+    {
+      "id": "53950bd7-0a71-4754-ab28-6fb7d3fda809",
+      "name": "Reply Job Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        700,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "9d862fca-204b-4e2e-a3f2-30bf7ecd2888",
+      "name": "Job Page Update",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        750
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/job-compliance",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "9e0e4b6a-fe93-4b1d-8ee5-309e3f02d820",
+      "name": "Find Update Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        750
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.job || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "cc7fd586-329f-4909-b884-bfd85f99b4fc",
+      "name": "Apply Step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        750
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst COORDINATOR_EMAIL = 'test-inbox@example.com'; // test inbox until a real permit coordinator exists\nconst OPS_PAGE = 'https://njmgimi-ops.github.io/abc-foundation-automation/ops-job.html';\n// Texas811 / Texas Utilities Code 251: notify at least 48 hours before digging, weekends and legal holidays not counted.\n// Holiday list is a placeholder: check the Texas811 holiday calendar each year.\nconst HOLIDAYS = new Set(['2026-11-26','2026-11-27','2026-12-24','2026-12-25','2027-01-01','2027-05-31','2027-07-05','2027-09-06','2027-11-25','2027-11-26','2027-12-24','2027-12-31']);\nconst str = v => String(v == null ? '' : v).trim();\nconst esc = s => str(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst isBiz = d => d.weekday <= 5 && !HOLIDAYS.has(d.toISODate());\nconst toBizStart = d => { let x = d; if (!isBiz(x)) { x = x.startOf('day'); while (!isBiz(x)) x = x.plus({ days: 1 }); } return x; };\nconst addBiz = (d, n) => { let x = toBizStart(d), k = 0; while (k < n) { x = x.plus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst subBiz = (d, n) => { let x = d, k = 0; while (k < n) { x = x.minus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst parseDay = s => { const d = DateTime.fromISO(str(s).slice(0, 10), { zone: TZ }); return d.isValid ? d : null; };\nconst parseTs = s => { if (!str(s)) return null; const d = DateTime.fromISO(str(s), { zone: TZ }); return d.isValid ? d : null; };\nconst fmtDay = d => d ? d.toFormat('ccc, LLL d') : '';\nconst fmtTs = d => d ? d.toFormat('ccc, LLL d, h:mm a') : '';\nfunction cityOf(address) {\n  const parts = str(address).split(',').map(p => p.trim()).filter(Boolean);\n  for (let i = parts.length - 1; i >= 1; i--) {\n    if (/^(tx|texas)?\\s*\\d{5}(-\\d{4})?$/i.test(parts[i]) || /^(tx|texas)$/i.test(parts[i])) continue;\n    return parts[i].replace(/\\s+(tx|texas)(\\s+\\d{5}(-\\d{4})?)?$/i, '');\n  }\n  return '';\n}\nfunction steps(r, now) {\n  const ready = parseTs(r.texas811_ready_date);\n  const s = [\n    { key: '811', label: 'Texas811 ticket opened', done: !!str(r.texas811_ticket),\n      detail: str(r.texas811_ticket) ? 'Ticket ' + str(r.texas811_ticket) + ', called ' + fmtTs(parseTs(r.texas811_called_at)) + '. Legal start ' + fmtTs(ready) : 'Open a ticket at texas811.org or dial 811' },\n    { key: 'utilities', label: 'All utilities responded and marked', done: !!str(r.utilities_clear_at),\n      detail: str(r.utilities_clear_at) ? 'Confirmed ' + fmtTs(parseTs(r.utilities_clear_at))\n        : (!str(r.texas811_ticket) ? 'After the 811 ticket' : (ready && now < ready ? 'Wait until ' + fmtTs(ready) + ', then check every utility responded' : 'Check the ticket: every utility responded / marks on site')) },\n    { key: 'permit', label: 'City permit approved' + (str(r.permit_city) ? ' (' + str(r.permit_city) + ')' : ''), done: !!str(r.permit_approved_at),\n      detail: str(r.permit_approved_at) ? 'Permit ' + str(r.permit_number) + ', approved ' + fmtTs(parseTs(r.permit_approved_at)) : 'Apply with the job packet; record the permit number when approved' }\n  ];\n  return s;\n}\nfunction opsUrl(r) { return OPS_PAGE + '?job=' + encodeURIComponent(r.job_id) + '&k=' + encodeURIComponent(r.ops_token); }\n\nconst b = $('Job Page Update').first().json.body || {};\nconst r0 = $input.all().map(i => i.json).find(x => x && x.job_id);\nconst bad = m => [{ json: { ok: false, message: m } }];\nif (!r0 || !str(r0.ops_token) || str(b.k) !== str(r0.ops_token)) return bad('This job link is not valid.');\nif (str(r0.compliance_ready_at)) return bad('All steps are already done for this job.');\nconst now = DateTime.now().setZone(TZ);\nconst r = { ...r0 };\nconst step = str(b.step);\nlet msg = '';\nif (step === '811') {\n  const ticket = str(b.ticket).replace(/[^A-Za-z0-9-]/g, '');\n  if (ticket.length < 5) return bad('Enter the Texas811 ticket number.');\n  let called = parseTs(b.calledAt) || now;\n  if (called > now.plus({ minutes: 5 })) return bad('The call time cannot be in the future.');\n  const ready = addBiz(called, 2);\n  r.texas811_ticket = ticket; r.texas811_called_at = called.toISO(); r.texas811_ready_date = ready.toISO();\n  msg = 'Ticket saved. Digging is legal from ' + fmtTs(ready) + ' once every utility has responded.';\n  const planned = parseDay(r.planned_dig_date);\n  if (planned && planned.endOf('day') < ready) msg += ' Warning: the planned dig date ' + fmtDay(planned) + ' is before that. Move the dig date.';\n  if (planned && called < planned.minus({ days: 14 })) msg += ' Warning: the ticket was opened more than 14 days before the planned dig date. Check it is still valid on the dig day.';\n} else if (step === 'utilities') {\n  if (!str(r.texas811_ticket)) return bad('Enter the 811 ticket first.');\n  const ready = parseTs(r.texas811_ready_date);\n  if (ready && now < ready) return bad('Too early: the legal start is ' + fmtTs(ready) + '. Check the utility responses after that.');\n  if (str(b.confirm) !== 'true') return bad('Tick the box to confirm every utility responded and marks are on site.');\n  r.utilities_clear_at = now.toISO();\n  msg = 'Utilities confirmed.';\n} else if (step === 'permit') {\n  const num = str(b.permitNumber).slice(0, 60);\n  if (num.length < 3) return bad('Enter the permit number.');\n  r.permit_number = num; r.permit_approved_at = now.toISO(); r.permit_status = 'Approved';\n  msg = 'Permit saved.';\n} else return bad('Unknown step.');\n\nconst done = steps(r, now).every(s => s.done);\nlet just_ready = false;\nif (done) { r.status = 'Ready to schedule'; r.compliance_ready_at = now.toISO(); just_ready = true; msg += ' All 3 steps done: the job is ready for crew scheduling.'; }\nconst html = '<p>Job <b>' + esc(r.job_id) + '</b> (' + esc(r.address) + ') is <b>ready for crew scheduling</b>.</p><ul>'\n  + steps(r, now).map(s => '<li>' + esc(s.label) + ': ' + esc(s.detail) + '</li>').join('')\n  + '</ul><p>Planned dig date: ' + esc(r.planned_dig_date || 'not set') + '. Schedule the crew on or after the 811 legal start and while the ticket is valid.</p>';\nreturn [{ json: { ok: true, message: msg, just_ready, row: {\n  job_id: r.job_id, texas811_ticket: str(r.texas811_ticket), texas811_called_at: str(r.texas811_called_at), texas811_ready_date: str(r.texas811_ready_date),\n  utilities_clear_at: str(r.utilities_clear_at), permit_number: str(r.permit_number), permit_approved_at: str(r.permit_approved_at),\n  permit_status: str(r.permit_status) || 'Needed', status: str(r.status), compliance_ready_at: str(r.compliance_ready_at) },\n  email_to: COORDINATOR_EMAIL, subject: 'Ready for crew scheduling: ' + r.job_id + ' - ' + r.address, html } }];"
+      }
+    },
+    {
+      "id": "e90274ba-cbb8-405f-be77-a621506dc894",
+      "name": "Step OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        750
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8572fd96-bd95-416a-aa0e-73fe95643ce0",
+      "name": "Save Step",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        750
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "texas811_ticket": "={{ $json.row.texas811_ticket }}",
+            "texas811_called_at": "={{ $json.row.texas811_called_at }}",
+            "texas811_ready_date": "={{ $json.row.texas811_ready_date }}",
+            "utilities_clear_at": "={{ $json.row.utilities_clear_at }}",
+            "permit_number": "={{ $json.row.permit_number }}",
+            "permit_approved_at": "={{ $json.row.permit_approved_at }}",
+            "permit_status": "={{ $json.row.permit_status }}",
+            "status": "={{ $json.row.status }}",
+            "compliance_ready_at": "={{ $json.row.compliance_ready_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "43f7882c-3c09-4f02-9be3-535f50ef95c3",
+      "name": "Reply Step",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        750
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Apply Step').first().json.message, ready: $('Apply Step').first().json.just_ready }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d51a1d75-c89a-4b7c-ab0e-021c4e41021d",
+      "name": "Just Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        750
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Apply Step').first().json.just_ready }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4b063b87-16ff-45c7-9e37-85326ccac4ee",
+      "name": "Email Ready to Schedule",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1500,
+        750
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Apply Step').first().json.email_to }}",
+        "subject": "={{ $('Apply Step').first().json.subject }}",
+        "emailType": "html",
+        "message": "={{ $('Apply Step').first().json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Permits"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "1577c958-1ffa-4b7c-beee-88a821db0bbc",
+      "name": "Not Ready Yet",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        900
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "409d242c-4e79-40b1-a9ad-eb96de56a6a2",
+      "name": "Reply Step Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        900
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "c4cef778-8547-48cc-b8e5-6d348973d99b",
+      "name": "Daily 8 AM Dallas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        900
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d1d8cd29-c2c6-4654-ae26-99cfd870105e",
+      "name": "Get All Jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        900
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "073d895a-7a8b-4603-8e9c-860cee6771c8",
+      "name": "Daily Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        900
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst COORDINATOR_EMAIL = 'test-inbox@example.com'; // test inbox until a real permit coordinator exists\nconst OPS_PAGE = 'https://njmgimi-ops.github.io/abc-foundation-automation/ops-job.html';\n// Texas811 / Texas Utilities Code 251: notify at least 48 hours before digging, weekends and legal holidays not counted.\n// Holiday list is a placeholder: check the Texas811 holiday calendar each year.\nconst HOLIDAYS = new Set(['2026-11-26','2026-11-27','2026-12-24','2026-12-25','2027-01-01','2027-05-31','2027-07-05','2027-09-06','2027-11-25','2027-11-26','2027-12-24','2027-12-31']);\nconst str = v => String(v == null ? '' : v).trim();\nconst esc = s => str(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst isBiz = d => d.weekday <= 5 && !HOLIDAYS.has(d.toISODate());\nconst toBizStart = d => { let x = d; if (!isBiz(x)) { x = x.startOf('day'); while (!isBiz(x)) x = x.plus({ days: 1 }); } return x; };\nconst addBiz = (d, n) => { let x = toBizStart(d), k = 0; while (k < n) { x = x.plus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst subBiz = (d, n) => { let x = d, k = 0; while (k < n) { x = x.minus({ days: 1 }); if (isBiz(x)) k++; } return x; };\nconst parseDay = s => { const d = DateTime.fromISO(str(s).slice(0, 10), { zone: TZ }); return d.isValid ? d : null; };\nconst parseTs = s => { if (!str(s)) return null; const d = DateTime.fromISO(str(s), { zone: TZ }); return d.isValid ? d : null; };\nconst fmtDay = d => d ? d.toFormat('ccc, LLL d') : '';\nconst fmtTs = d => d ? d.toFormat('ccc, LLL d, h:mm a') : '';\nfunction cityOf(address) {\n  const parts = str(address).split(',').map(p => p.trim()).filter(Boolean);\n  for (let i = parts.length - 1; i >= 1; i--) {\n    if (/^(tx|texas)?\\s*\\d{5}(-\\d{4})?$/i.test(parts[i]) || /^(tx|texas)$/i.test(parts[i])) continue;\n    return parts[i].replace(/\\s+(tx|texas)(\\s+\\d{5}(-\\d{4})?)?$/i, '');\n  }\n  return '';\n}\nfunction steps(r, now) {\n  const ready = parseTs(r.texas811_ready_date);\n  const s = [\n    { key: '811', label: 'Texas811 ticket opened', done: !!str(r.texas811_ticket),\n      detail: str(r.texas811_ticket) ? 'Ticket ' + str(r.texas811_ticket) + ', called ' + fmtTs(parseTs(r.texas811_called_at)) + '. Legal start ' + fmtTs(ready) : 'Open a ticket at texas811.org or dial 811' },\n    { key: 'utilities', label: 'All utilities responded and marked', done: !!str(r.utilities_clear_at),\n      detail: str(r.utilities_clear_at) ? 'Confirmed ' + fmtTs(parseTs(r.utilities_clear_at))\n        : (!str(r.texas811_ticket) ? 'After the 811 ticket' : (ready && now < ready ? 'Wait until ' + fmtTs(ready) + ', then check every utility responded' : 'Check the ticket: every utility responded / marks on site')) },\n    { key: 'permit', label: 'City permit approved' + (str(r.permit_city) ? ' (' + str(r.permit_city) + ')' : ''), done: !!str(r.permit_approved_at),\n      detail: str(r.permit_approved_at) ? 'Permit ' + str(r.permit_number) + ', approved ' + fmtTs(parseTs(r.permit_approved_at)) : 'Apply with the job packet; record the permit number when approved' }\n  ];\n  return s;\n}\nfunction opsUrl(r) { return OPS_PAGE + '?job=' + encodeURIComponent(r.job_id) + '&k=' + encodeURIComponent(r.ops_token); }\n\nconst now = DateTime.now().setZone(TZ);\nconst open = $input.all().map(i => i.json).filter(r => r && r.job_id && str(r.sold_at) && !str(r.compliance_ready_at) && r.status === 'Permitting');\nif (!open.length) return [{ json: { send: false, open: 0 } }];\nconst blocks = open.map(r => {\n  const st = steps(r, now);\n  const planned = parseDay(r.planned_dig_date);\n  const risk = planned && planned <= addBiz(now, 3).endOf('day');\n  const ready = parseTs(r.texas811_ready_date);\n  const todo = st.filter(s => !s.done).map(s => '<li>' + esc(s.label) + ': ' + esc(s.detail) + '</li>').join('');\n  const notes = [];\n  if (risk) notes.push('Dig date ' + fmtDay(planned) + ' is close and the job is not cleared.');\n  if (planned && planned < now.startOf('day')) notes.push('Planned dig date ' + fmtDay(planned) + ' has passed. Set a new date.');\n  if (!str(r.texas811_ticket) && planned && subBiz(planned, 2) < now) notes.push('Too late for an 811 ticket before ' + fmtDay(planned) + '. Move the dig date.');\n  return { risk: !!risk, html: '<div style=\"margin:0 0 14px;padding:10px;border:1px solid ' + (risk ? '#b00' : '#ddd') + ';border-radius:6px\">'\n    + '<b>' + esc(r.job_id) + '</b> &middot; ' + esc(r.address) + ' &middot; dig ' + esc(planned ? fmtDay(planned) : 'not set')\n    + (notes.length ? '<div style=\"color:#b00\">' + notes.map(esc).join('<br>') + '</div>' : '')\n    + '<ul style=\"margin:6px 0\">' + todo + '</ul><a href=\"' + opsUrl(r) + '\">Open the job page</a></div>' };\n}).sort((a, b) => b.risk - a.risk);\nconst risky = blocks.filter(b => b.risk).length;\nreturn [{ json: { send: true, open: blocks.length, email_to: COORDINATOR_EMAIL,\n  subject: 'Permits + 811: ' + blocks.length + ' job(s) waiting' + (risky ? ', ' + risky + ' dig date at risk' : ''),\n  html: '<p>These sold jobs cannot be scheduled yet:</p>' + blocks.map(b => b.html).join('') + '<p style=\"color:#666;font-size:12px\">Sent every morning until all steps are done.</p>' } }];"
+      }
+    },
+    {
+      "id": "25bb9260-3634-4ddf-b0d0-599d92edf91d",
+      "name": "Any Waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.send }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "69e0045a-75ff-427a-a9b5-b67ea096b60b",
+      "name": "Email Daily Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        900
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.email_to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Permits"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "bd36438f-106f-4260-a8bb-e4848ec59378",
+      "name": "Nothing Waiting",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        900,
+        1050
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Job Sold": {
+      "main": [
+        [
+          {
+            "node": "Find Sold Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Sold Job": {
+      "main": [
+        [
+          {
+            "node": "Plan Permit & 811",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Permit & 811": {
+      "main": [
+        [
+          {
+            "node": "Save?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save?": {
+      "main": [
+        [
+          {
+            "node": "Job Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Sold Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Exists?": {
+      "main": [
+        [
+          {
+            "node": "Update Sold Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sold Job": {
+      "main": [
+        [
+          {
+            "node": "Email Permit Coordinator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Permit Coordinator": {
+      "main": [
+        [
+          {
+            "node": "Reply Sold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Job": {
+      "main": [
+        [
+          {
+            "node": "Email Permit Coordinator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Page Data": {
+      "main": [
+        [
+          {
+            "node": "Find Page Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Page Job": {
+      "main": [
+        [
+          {
+            "node": "Job Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Status": {
+      "main": [
+        [
+          {
+            "node": "Reply Job Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Page Update": {
+      "main": [
+        [
+          {
+            "node": "Find Update Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Update Job": {
+      "main": [
+        [
+          {
+            "node": "Apply Step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Step": {
+      "main": [
+        [
+          {
+            "node": "Step OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Step",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Step Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Step": {
+      "main": [
+        [
+          {
+            "node": "Reply Step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Step": {
+      "main": [
+        [
+          {
+            "node": "Just Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Just Ready?": {
+      "main": [
+        [
+          {
+            "node": "Email Ready to Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Ready Yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 8 AM Dallas": {
+      "main": [
+        [
+          {
+            "node": "Get All Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Jobs": {
+      "main": [
+        [
+          {
+            "node": "Daily Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Check": {
+      "main": [
+        [
+          {
+            "node": "Any Waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Waiting?": {
+      "main": [
+        [
+          {
+            "node": "Email Daily Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing Waiting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

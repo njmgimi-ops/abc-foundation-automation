@@ -1,0 +1,629 @@
+{
+  "name": "[C1] Crack Photo Upload",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/inspection-media",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "5b15480d-ad07-4d2b-b483-a2bb9500030c",
+      "name": "Media Upload",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "returnAll": true
+      },
+      "id": "2b87d04a-c429-4234-8d32-4d36c6b120d8",
+      "name": "Get Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const TZ = 'America/Chicago';\nconst INSPECTOR_EMAIL = 'test-inbox@example.com'; // test inbox until a real inspector address exists\nconst MAX_FILES = 10;\nconst wh = $('Media Upload').first();\nconst body = wh.json.body || {};\nlet d = body;\ntry { if (typeof body.data === 'string') d = JSON.parse(body.data); } catch (e) { d = body; }\nconst fail = (message) => [{ json: { ok: false, message } }];\nconst files = Object.keys(wh.binary || {});\nconst apptId = String(d.appointmentId || '').trim();\nconst phone = String(d.phone || '').trim();\nconst rows = $input.all().map(i => i.json).filter(r => r && r.appointment_id);\n\nif (!apptId) return fail('Please use the upload link from your confirmation email (it has your appointment ID), or call us.');\nconst row = rows.find(r => r.appointment_id === apptId);\nif (!row) return fail('We could not find appointment ' + apptId + '. Please check the ID or call us.');\nif (!row.phone || row.phone !== phone) return fail('That phone number does not match this appointment. Please use the number you booked with.');\nif (['Cancelled', 'Done', 'No-show'].includes(row.status)) return fail('This appointment is ' + row.status + '. Please call us if you still need help.');\nif (!files.length) return fail('No files arrived. Please choose at least one photo or video.');\nif (files.length > MAX_FILES) return fail('Please send up to ' + MAX_FILES + ' files at a time.');\n\nconst locations = [].concat(d.locations || []).map(String).filter(Boolean);\nconst notes = String(d.notes || '').trim().slice(0, 1000);\nconst now = DateTime.now().setZone(TZ);\nconst entry = '[' + now.toFormat('LLL d, h:mm a') + '] ' + files.length + ' file(s)'\n  + (locations.length ? ' | ' + locations.join(', ') : '') + (notes ? ' | ' + notes : '');\nconst prev = String(row.media_notes || '').trim();\nconst slot = DateTime.fromISO(String(row.slot_start || ''), { setZone: true }).setZone(TZ);\n\nreturn [{ json: {\n  ok: true,\n  appointment_id: apptId,\n  name: row.name || '',\n  phone,\n  address: row.address || '',\n  slot_label: slot.isValid ? slot.toFormat(\"cccc, LLL d 'at' h:mm a\") : '',\n  media_folder_id: row.media_folder_id || '',\n  folder_name: 'ABC Job ' + apptId + ' - ' + (row.name || 'Customer'),\n  file_count: files.length,\n  total_count: (Number(row.media_count) || 0) + files.length,\n  locations: locations.join(', '),\n  notes,\n  media_notes: prev ? prev + '\\n' + entry : entry,\n  uploaded_at: now.toISO({ suppressMilliseconds: true }),\n  inspector_email: INSPECTOR_EMAIL,\n  message: 'Thanks! We received ' + files.length + ' file(s). Your inspector will review them before arriving.'\n} }];"
+      },
+      "id": "8441c03f-f132-4550-b5bd-ca22f8926076",
+      "name": "Check Upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f48fbcfb-c853-4da2-8f91-e5c973d6d064",
+      "name": "Can Upload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.media_folder_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a9906113-f7d1-4b3b-b2f5-0bd38db87f6d",
+      "name": "Has Folder?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per uploaded file, each with its binary under \"data\"\nconst c = $('Check Upload').first().json;\nconst folderId = $input.first().json.id || c.media_folder_id;\nconst bin = $('Media Upload').first().binary || {};\nreturn Object.keys(bin).map((key, i) => {\n  const f = bin[key];\n  const original = f.fileName || (key + (f.fileExtension ? '.' + f.fileExtension : ''));\n  return {\n    json: { folder_id: folderId, file_name: c.appointment_id + '-' + c.total_count + '-' + (i + 1) + '-' + original },\n    binary: { data: f }\n  };\n});"
+      },
+      "id": "06c052f1-a1a5-4b52-9a94-759cee8975af",
+      "name": "Split Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $json.folder_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "bb884271-9fc2-4a09-b296-f6e3a68c653e",
+      "name": "Create Job Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        96
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      },
+      "id": "1858c94f-4263-4e95-aed8-5fab6b573b3e",
+      "name": "Reply Not Uploaded",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.file_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.folder_id }}"
+        },
+        "options": {}
+      },
+      "id": "79ef90bd-e092-46a2-9e5a-be1f39b9a5c1",
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1568,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Check Upload').first().json;\nconst folderId = $('Split Files').first().json.folder_id;\nreturn [{ json: {\n  ...c,\n  folder_id: folderId,\n  folder_url: 'https://drive.google.com/drive/folders/' + folderId,\n  uploaded: $input.all().length\n} }];"
+      },
+      "id": "7f474337-8e3c-4377-8978-587724cb5906",
+      "name": "Summarize Upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "keyValue": "={{ $json.appointment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "media_folder_id": "={{ $json.folder_id }}",
+            "media_folder_url": "={{ $json.folder_url }}",
+            "media_count": "={{ $json.total_count }}",
+            "media_uploaded_at": "={{ $json.uploaded_at }}",
+            "media_notes": "={{ $json.media_notes }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "slot_start",
+              "displayName": "slot_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "vapi_call_id",
+              "displayName": "vapi_call_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "calendar_event_id",
+              "displayName": "calendar_event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "confirmation_sent_to",
+              "displayName": "confirmation_sent_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reminder_sent_at",
+              "displayName": "reminder_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rescheduled_from",
+              "displayName": "rescheduled_from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "media_folder_url",
+              "displayName": "media_folder_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "media_folder_id",
+              "displayName": "media_folder_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "media_count",
+              "displayName": "media_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "media_uploaded_at",
+              "displayName": "media_uploaded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "media_notes",
+              "displayName": "media_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3c8713e8-d3d3-4a93-bdf8-1f4c4c1504b0",
+      "name": "Save Media Info",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Summarize Upload').first().json.message }) }}",
+        "options": {}
+      },
+      "id": "00c6e620-1f45-4ec6-8bc6-1598eff9027d",
+      "name": "Reply Uploaded",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Summarize Upload').first().json.inspector_email }}",
+        "subject": "={{ 'New crack photos: ' + $('Summarize Upload').first().json.appointment_id + ' (' + $('Summarize Upload').first().json.uploaded + ' files)' }}",
+        "message": "=<p>The customer uploaded {{ $('Summarize Upload').first().json.uploaded }} file(s) before the inspection.</p><ul><li><b>Customer:</b> {{ $('Summarize Upload').first().json.name }} ({{ $('Summarize Upload').first().json.phone }})</li><li><b>Appointment:</b> {{ $('Summarize Upload').first().json.appointment_id }}, {{ $('Summarize Upload').first().json.slot_label }}</li><li><b>Address:</b> {{ $('Summarize Upload').first().json.address }}</li><li><b>Where:</b> {{ $('Summarize Upload').first().json.locations || 'not given' }}</li><li><b>Notes:</b> {{ $('Summarize Upload').first().json.notes || 'none' }}</li></ul><p><a href=\"{{ $('Summarize Upload').first().json.folder_url }}\">Open the job folder in Google Drive</a></p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "id": "318d2872-b39f-4aaf-a008-fb444871d4bc",
+      "name": "Notify Inspector",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Media Upload": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments": {
+      "main": [
+        [
+          {
+            "node": "Check Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Upload": {
+      "main": [
+        [
+          {
+            "node": "Can Upload?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Upload?": {
+      "main": [
+        [
+          {
+            "node": "Has Folder?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Not Uploaded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Folder?": {
+      "main": [
+        [
+          {
+            "node": "Split Files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Job Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Files": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Job Folder": {
+      "main": [
+        [
+          {
+            "node": "Split Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Summarize Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Upload": {
+      "main": [
+        [
+          {
+            "node": "Save Media Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Media Info": {
+      "main": [
+        [
+          {
+            "node": "Reply Uploaded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Uploaded": {
+      "main": [
+        [
+          {
+            "node": "Notify Inspector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

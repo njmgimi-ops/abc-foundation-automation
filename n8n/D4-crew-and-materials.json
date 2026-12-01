@@ -1,0 +1,652 @@
+{
+  "name": "[D4] Crew & Materials",
+  "nodes": [
+    {
+      "id": "cace7db4-0811-4a2e-9d93-3a3a4dd5ec52",
+      "name": "Sticky Note cace7db4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        800
+      ],
+      "parameters": {
+        "content": "## [D4] Crew & Materials\nops-job.html (after D3 says Ready to schedule) → POST `abc/crew-schedule` {job, k, crewDate, crewLead, piers}.\nChecks: weekday, from tomorrow, not before the 811 legal start; warns if > 14 days after the ticket.\nBooks the crew on Calendar (8-5), material list from the pier count (estimate rules in the Code node), PO email to the supplier (delivery the business day before), crew lead email, customer date email. Status Scheduled.\nDaily 4 PM: reminder to the crew lead for tomorrow's jobs.\nSlack/SMS replaced by email (no new accounts).",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "5ed92b90-c04a-42f1-b00a-12a8a114440b",
+      "name": "Crew Schedule",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/crew-schedule",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "efea49ac-2bb1-46ae-8d1b-6594550d0607",
+      "name": "Find Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.job || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2d6ceaf1-ca87-4bb7-bf54-34e8978f9c9c",
+      "name": "Plan Crew & Materials",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\n// Test inbox for every role until real addresses exist.\nconst SUPPLIER_EMAIL = 'test-inbox@example.com';\nconst CREW_EMAIL = 'test-inbox@example.com';\nconst HOLIDAYS = new Set(['2026-11-26','2026-11-27','2026-12-24','2026-12-25','2027-01-01','2027-05-31','2027-07-05','2027-09-06','2027-11-25','2027-11-26','2027-12-24','2027-12-31']);\nconst str = v => String(v == null ? '' : v).trim();\nconst esc = s => str(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst isBiz = d => d.weekday <= 5 && !HOLIDAYS.has(d.toISODate());\nconst prevBiz = d => { let x = d.minus({ days: 1 }); while (!isBiz(x)) x = x.minus({ days: 1 }); return x; };\nconst parseTs = s => { if (!str(s)) return null; const d = DateTime.fromISO(str(s), { zone: TZ }); return d.isValid ? d : null; };\nconst fmtDay = d => d ? d.toFormat('cccc, LLLL d') : '';\nconst fmtTs = d => d ? d.toFormat('ccc, LLL d, h:mm a') : '';\nconst matTable = list => '<table style=\"border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:left;padding:4px 10px 4px 0\">SKU</th><th style=\"text-align:left;padding:4px 10px 4px 0\">Item</th><th style=\"text-align:right;padding:4px 0\">Qty</th></tr>'\n  + list.map(m => '<tr><td style=\"padding:4px 10px 4px 0\">' + esc(m.sku) + '</td><td style=\"padding:4px 10px 4px 0\">' + esc(m.name) + '</td><td style=\"text-align:right\">' + m.qty + '</td></tr>').join('') + '</table>';\n\n// Material rules are estimates: confirm real numbers with the client.\nconst SECTIONS_PER_PIER = 7; // 3 ft tube sections, about 21 ft average depth\nconst spare = n => Math.max(1, Math.ceil(n * 0.1));\nconst b = $('Crew Schedule').first().json.body || {};\nconst r = $input.all().map(i => i.json).find(x => x && x.job_id);\nconst bad = m => [{ json: { ok: false, message: m } }];\nif (!r || !str(r.ops_token) || str(b.k) !== str(r.ops_token)) return bad('This job link is not valid.');\nif (r.status === 'Scheduled') return bad('Already scheduled for ' + str(r.crew_date) + '. Call the office to move it.');\nif (r.status !== 'Ready to schedule' || !str(r.compliance_ready_at)) return bad('Not ready yet: finish the 811 ticket, utilities and permit first.');\nconst now = DateTime.now().setZone(TZ);\nconst day = DateTime.fromISO(str(b.crewDate).slice(0, 10), { zone: TZ });\nif (!day.isValid) return bad('Pick a crew date.');\nif (!isBiz(day)) return bad('Pick a weekday that is not a holiday.');\nif (prevBiz(day) < now.startOf('day').plus({ days: 1 })) return bad('Too soon: the supplier delivers the business day before, from tomorrow on. Pick a date at least 2 business days away.');\nconst start = day.set({ hour: 8, minute: 0, second: 0, millisecond: 0 });\nconst end = day.set({ hour: 17, minute: 0, second: 0, millisecond: 0 });\nconst legal = parseTs(r.texas811_ready_date);\nif (legal && start < legal) return bad('Too early: the 811 legal start is ' + fmtTs(legal) + '.');\nconst piers = Math.round(Number(b.piers) || Number(r.piers) || 0);\nif (piers < 1) return bad('Enter the pier count.');\nif (piers > 80) return bad('The pier count looks wrong (max 80).');\nconst warnings = [];\nconst called = parseTs(r.texas811_called_at);\nif (called && start > called.plus({ days: 14 })) warnings.push('The crew date is more than 14 days after the 811 ticket was opened (' + fmtTs(called) + '). Check the ticket is still valid or renew it.');\nconst lead = str(b.crewLead).slice(0, 60) || 'Crew lead';\nconst tubes = piers * SECTIONS_PER_PIER;\nconst materials = [\n  { sku: 'PIER-TUBE-3FT', name: 'Steel push pier tube, 3 ft section', qty: tubes + spare(tubes) },\n  { sku: 'PIER-BRACKET', name: 'Foundation bracket', qty: piers + spare(piers) },\n  { sku: 'SHIM-PLATE', name: 'Steel shim plate', qty: piers * 2 },\n  { sku: 'CONCRETE-80', name: 'Concrete mix 80 lb (patching)', qty: Math.ceil(piers / 2) }\n];\nconst deliverBy = prevBiz(day);\nconst po = 'PO-' + r.job_id + '-' + now.toFormat('yyLLdd');\nconst maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.address);\nconst poHtml = '<p>Purchase order <b>' + esc(po) + '</b> for ABC Foundation Repair.</p>'\n  + '<p><b>Deliver by:</b> ' + esc(fmtDay(deliverBy)) + ', before 3 PM<br><b>Deliver to:</b> ABC yard (crew loads the evening before)<br><b>Job:</b> ' + esc(r.job_id) + ' (' + piers + ' piers)</p>'\n  + matTable(materials) + '<p>Please reply to confirm the delivery date. Thank you.</p>';\nconst crewHtml = '<p><b>' + esc(lead) + '</b>, you are booked for job <b>' + esc(r.job_id) + '</b> on <b>' + esc(fmtDay(day)) + '</b>, 8 AM to 5 PM.</p>'\n  + '<p>Customer: ' + esc(r.name) + (r.phone ? ' &middot; ' + esc(r.phone) : '') + '<br>Address: <a href=\"' + maps + '\">' + esc(r.address) + '</a><br>'\n  + 'Scope: ' + esc(r.work_done || piers + ' piers') + '<br>Texas811 ticket: ' + esc(r.texas811_ticket) + ' (legal start ' + esc(fmtTs(legal)) + ')<br>Permit: ' + esc(r.permit_number) + '</p>'\n  + '<p><b>Materials ordered</b> (' + esc(po) + ', delivered by ' + esc(fmtDay(deliverBy)) + '):</p>' + matTable(materials)\n  + (warnings.length ? '<p style=\"color:#b00\">' + warnings.map(esc).join('<br>') + '</p>' : '')\n  + '<p style=\"color:#b00\"><b>Do not dig if the utility marks are missing or faded. Call the office.</b></p>';\nconst custHtml = '<p>Hi ' + esc(str(r.name).split(' ')[0] || 'there') + ',</p>'\n  + '<p>Good news: the permit and the utility checks for your foundation repair are done. Your repair is scheduled for <b>' + esc(fmtDay(day)) + '</b>. The crew arrives between 8 and 9 AM and works until about 5 PM.</p>'\n  + '<p>To help the day go smoothly:</p><ul><li>Please keep cars, pets and outdoor items away from the work area.</li><li>Please leave the utility flags and paint marks in the yard where they are.</li><li>Someone over 18 should be home when the crew arrives.</li></ul>'\n  + '<p>Need to change the date? Reply to this email or call the office.</p><p>ABC Foundation Repair</p>';\nreturn [{ json: { ok: true, warnings,\n  message: 'Crew booked for ' + fmtDay(day) + '. Materials ordered (' + po + ', delivery by ' + fmtDay(deliverBy) + ').' + (warnings.length ? ' ' + warnings.join(' ') : ''),\n  job_id: r.job_id, crew_date: day.toISODate(), crew_lead: lead, piers, start: start.toISO(), end: end.toISO(),\n  summary: 'Crew: ' + r.job_id + ' - ' + str(r.name) + ' (' + piers + ' piers)',\n  location: r.address,\n  description: 'Job ' + r.job_id + '\\nCrew lead: ' + lead + '\\nCustomer: ' + str(r.name) + ' ' + str(r.phone) + '\\n811 ticket: ' + str(r.texas811_ticket) + '\\nPermit: ' + str(r.permit_number) + '\\n' + po,\n  materials_json: JSON.stringify({ po, deliver_by: deliverBy.toISODate(), items: materials }),\n  supplier_email: SUPPLIER_EMAIL, po_subject: 'Purchase order ' + po + ' - deliver by ' + fmtDay(deliverBy), po_html: poHtml,\n  crew_email: CREW_EMAIL, crew_subject: 'Crew booked: ' + fmtDay(day) + ' - ' + r.address, crew_html: crewHtml,\n  cust_email: str(r.email), cust_subject: 'Your foundation repair date: ' + fmtDay(day), cust_html: custHtml,\n  now: now.toISO() } }];"
+      }
+    },
+    {
+      "id": "19aaac6d-1b88-4ad7-85f4-cfaf7a28d7d7",
+      "name": "Plan OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8f1ffdac-aab1-4270-a4b8-5b9fad144fff",
+      "name": "Book Crew Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "start": "={{ $json.start }}",
+        "end": "={{ $json.end }}",
+        "useDefaultReminders": true,
+        "additionalFields": {
+          "summary": "={{ $json.summary }}",
+          "location": "={{ $json.location }}",
+          "description": "={{ $json.description }}",
+          "sendUpdates": "none"
+        }
+      },
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "CRiMki2GxLFRKNhZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "id": "8490da9f-97e8-4b72-81d5-f90db58f1ae3",
+      "name": "Save Schedule",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Plan Crew & Materials').first().json.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "Scheduled",
+            "crew_date": "={{ $('Plan Crew & Materials').first().json.crew_date }}",
+            "crew_lead": "={{ $('Plan Crew & Materials').first().json.crew_lead }}",
+            "piers": "={{ $('Plan Crew & Materials').first().json.piers }}",
+            "crew_event_id": "={{ $('Book Crew Calendar').first().json.id }}",
+            "materials_json": "={{ $('Plan Crew & Materials').first().json.materials_json }}",
+            "materials_ordered_at": "={{ $('Plan Crew & Materials').first().json.now }}",
+            "scheduled_at": "={{ $('Plan Crew & Materials').first().json.now }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "69533b19-b851-4122-8528-98c1e2f9f8d3",
+      "name": "Reply Booked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Plan Crew & Materials').first().json.message, crew_date: $('Plan Crew & Materials').first().json.crew_date }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "6e22d204-b2b8-412c-b189-4438774ca540",
+      "name": "Email Supplier PO",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1500,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Plan Crew & Materials').first().json.supplier_email }}",
+        "subject": "={{ $('Plan Crew & Materials').first().json.po_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Plan Crew & Materials').first().json.po_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Purchasing"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "8d742e2b-c234-4c39-a927-1069618295b7",
+      "name": "Email Crew Lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1700,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Plan Crew & Materials').first().json.crew_email }}",
+        "subject": "={{ $('Plan Crew & Materials').first().json.crew_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Plan Crew & Materials').first().json.crew_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Dispatch"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "af882bba-105a-4c66-b2a9-80fb39db42c6",
+      "name": "Customer Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1900,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Plan Crew & Materials').first().json.cust_email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "afa3dea4-5a90-4dc3-b28a-0e305afaf224",
+      "name": "Email Customer Date",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2100,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Plan Crew & Materials').first().json.cust_email }}",
+        "subject": "={{ $('Plan Crew & Materials').first().json.cust_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Plan Crew & Materials').first().json.cust_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "bff198a7-4d05-45c6-be92-bd1d1510b7f7",
+      "name": "No Customer Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        600
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1ad5b845-15bf-4737-bacd-3708b59d51ce",
+      "name": "Reply Not Booked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "9cbc65e9-ea56-409e-b78e-ac7890bdcc20",
+      "name": "Daily 4 PM Dallas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        600
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 16,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0fb8b8f3-cefb-471d-a554-704c0a22f6da",
+      "name": "Get All Jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b94e5114-61e7-42a6-a097-108662d525fe",
+      "name": "Tomorrow Crews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\n// Test inbox for every role until real addresses exist.\nconst SUPPLIER_EMAIL = 'test-inbox@example.com';\nconst CREW_EMAIL = 'test-inbox@example.com';\nconst HOLIDAYS = new Set(['2026-11-26','2026-11-27','2026-12-24','2026-12-25','2027-01-01','2027-05-31','2027-07-05','2027-09-06','2027-11-25','2027-11-26','2027-12-24','2027-12-31']);\nconst str = v => String(v == null ? '' : v).trim();\nconst esc = s => str(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst isBiz = d => d.weekday <= 5 && !HOLIDAYS.has(d.toISODate());\nconst prevBiz = d => { let x = d.minus({ days: 1 }); while (!isBiz(x)) x = x.minus({ days: 1 }); return x; };\nconst parseTs = s => { if (!str(s)) return null; const d = DateTime.fromISO(str(s), { zone: TZ }); return d.isValid ? d : null; };\nconst fmtDay = d => d ? d.toFormat('cccc, LLLL d') : '';\nconst fmtTs = d => d ? d.toFormat('ccc, LLL d, h:mm a') : '';\nconst matTable = list => '<table style=\"border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:left;padding:4px 10px 4px 0\">SKU</th><th style=\"text-align:left;padding:4px 10px 4px 0\">Item</th><th style=\"text-align:right;padding:4px 0\">Qty</th></tr>'\n  + list.map(m => '<tr><td style=\"padding:4px 10px 4px 0\">' + esc(m.sku) + '</td><td style=\"padding:4px 10px 4px 0\">' + esc(m.name) + '</td><td style=\"text-align:right\">' + m.qty + '</td></tr>').join('') + '</table>';\n\nconst now = DateTime.now().setZone(TZ);\nconst t = now.plus({ days: 1 }).toISODate();\nreturn $input.all().map(i => i.json)\n  .filter(r => r && r.job_id && r.status === 'Scheduled' && str(r.crew_date).slice(0, 10) === t && !str(r.crew_reminded_at))\n  .map(r => {\n    let m = {}; try { m = JSON.parse(r.materials_json || '{}'); } catch (e) {}\n    const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.address);\n    const html = '<p><b>Tomorrow:</b> job <b>' + esc(r.job_id) + '</b>, 8 AM.</p>'\n      + '<p>' + esc(r.name) + (r.phone ? ' &middot; <a href=\"tel:' + esc(r.phone) + '\">' + esc(r.phone) + '</a>' : '') + '<br><a href=\"' + maps + '\">' + esc(r.address) + '</a><br>'\n      + 'Scope: ' + esc(r.work_done || (r.piers + ' piers')) + '<br>Texas811 ticket: ' + esc(r.texas811_ticket) + ' &middot; Permit: ' + esc(r.permit_number) + '</p>'\n      + (m.items ? '<p>Load from the yard (' + esc(m.po) + '):</p>' + matTable(m.items) : '')\n      + '<p>Call the customer when you leave the yard. <b>Do not dig if the utility marks are missing or faded.</b></p>';\n    return { json: { job_id: r.job_id, now: now.toISO(), email_to: CREW_EMAIL,\n      subject: 'Tomorrow 8 AM: ' + r.job_id + ' - ' + r.address, html } };\n  });"
+      }
+    },
+    {
+      "id": "6c79ea74-772d-4060-b9be-683928865960",
+      "name": "Email Crew Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        700,
+        600
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.email_to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Dispatch"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "3b8025a0-0fe6-479a-b999-db29084bc288",
+      "name": "Mark Reminded",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Tomorrow Crews').item.json.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "crew_reminded_at": "={{ $('Tomorrow Crews').item.json.now }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Crew Schedule": {
+      "main": [
+        [
+          {
+            "node": "Find Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Job": {
+      "main": [
+        [
+          {
+            "node": "Plan Crew & Materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Crew & Materials": {
+      "main": [
+        [
+          {
+            "node": "Plan OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan OK?": {
+      "main": [
+        [
+          {
+            "node": "Book Crew Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Not Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Crew Calendar": {
+      "main": [
+        [
+          {
+            "node": "Save Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Schedule": {
+      "main": [
+        [
+          {
+            "node": "Reply Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Booked": {
+      "main": [
+        [
+          {
+            "node": "Email Supplier PO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Supplier PO": {
+      "main": [
+        [
+          {
+            "node": "Email Crew Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Crew Lead": {
+      "main": [
+        [
+          {
+            "node": "Customer Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Email?": {
+      "main": [
+        [
+          {
+            "node": "Email Customer Date",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Customer Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 4 PM Dallas": {
+      "main": [
+        [
+          {
+            "node": "Get All Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Jobs": {
+      "main": [
+        [
+          {
+            "node": "Tomorrow Crews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomorrow Crews": {
+      "main": [
+        [
+          {
+            "node": "Email Crew Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Crew Reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

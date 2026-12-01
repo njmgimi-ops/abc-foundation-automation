@@ -1,0 +1,888 @@
+{
+  "name": "[E2] Feedback & Referral",
+  "nodes": [
+    {
+      "id": "7568114e-4574-4acd-96c0-e21c5f6f8bb6",
+      "name": "Review Feedback",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/review-feedback",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "dba13b50-8648-457b-b814-f22f8dd55478",
+      "name": "Find Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.jobId || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b3d50a74-28ce-4aae-aac8-e5b3695cb58f",
+      "name": "Check Feedback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The rating never changes what the customer sees: the Google button is the same for everyone.\nconst OWNER_EMAIL = 'test-inbox@example.com'; // test inbox until a real owner address exists\nconst b = $('Review Feedback').first().json.body || {};\nconst fail = (message) => [{ json: { ok: false, message } }];\nconst id = String(b.jobId || '');\nconst row = $input.all().map(i => i.json).find(r => r && r.job_id === id);\nif (!row || !row.token || String(b.k || '') !== row.token) return fail('This link is not valid. Please use the link from your email, or call us.');\nconst action = String(b.action || '');\nif (!['google_review_clicked', 'private_feedback'].includes(action)) return fail('Unknown action.');\nconst now = DateTime.now().setZone('America/Chicago').toISO({ suppressMilliseconds: true });\nif (action === 'google_review_clicked') return [{ json: { ok: true, is_feedback: false, job_id: id, at: now, message: 'OK' } }];\n\nconst rating = Number(b.rating);\nconst text = String(b.feedback || '').trim().slice(0, 2000);\nconst callback = ['on', 'true', true].includes(b.wantsCallback);\nif (!text && !(rating >= 1 && rating <= 5) && !callback) return fail('Please add a rating or a comment.');\nconst esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nreturn [{ json: {\n  ok: true,\n  is_feedback: true,\n  job_id: id,\n  at: now,\n  rating: rating >= 1 && rating <= 5 ? Math.round(rating) : 0,\n  rating_label: rating >= 1 && rating <= 5 ? Math.round(rating) + ' / 5' : 'not given',\n  feedback: text,\n  feedback_html: esc(text || '(no comment)'),\n  wants_callback: callback,\n  name: row.name || '',\n  phone: row.phone || '',\n  address: row.address || '',\n  owner_email: OWNER_EMAIL,\n  message: 'Thanks. The owner will read this today.'\n} }];"
+      }
+    },
+    {
+      "id": "54be817d-7bb6-4a1b-bddf-d5acf42128e5",
+      "name": "Feedback OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "bc8ee745-3fd1-47c6-8f2f-b0764ea22693",
+      "name": "Private Feedback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        -96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_feedback }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f9a61da4-4a23-42c1-bdcd-165f868e76bd",
+      "name": "Save Feedback",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        -192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "feedback_rating": "={{ $json.rating }}",
+            "feedback_text": "={{ $json.feedback }}",
+            "feedback_at": "={{ $json.at }}",
+            "wants_callback": "={{ $json.wants_callback }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "feedback_rating",
+              "displayName": "feedback_rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "feedback_text",
+              "displayName": "feedback_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "feedback_at",
+              "displayName": "feedback_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "wants_callback",
+              "displayName": "wants_callback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "644c5691-f20a-41c7-89b1-91f38c983152",
+      "name": "Reply Feedback",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        -96
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Feedback').first().json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "3a2c7658-58bc-489f-b323-376d8ee2b3bd",
+      "name": "Save Review Click",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.job_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "review_clicked_at": "={{ $json.at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "review_clicked_at",
+              "displayName": "review_clicked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0ae9859a-f98d-4bb2-8471-a28c71891b53",
+      "name": "Reply Feedback Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        128
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "c9bfe973-7ce9-4160-89f1-721964bec3e7",
+      "name": "Tell Owner?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Check Feedback').first().json.is_feedback }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "5e78cc3c-3146-4a43-a3ba-7bdb79d6ba08",
+      "name": "Email Owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        -192
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Feedback').first().json.owner_email }}",
+        "subject": "={{ ($('Check Feedback').first().json.wants_callback ? 'CALL BACK - ' : '') + 'Private feedback from ' + $('Check Feedback').first().json.name + ' (' + $('Check Feedback').first().json.rating_label + ')' }}",
+        "emailType": "html",
+        "message": "=<p><b>{{ $('Check Feedback').first().json.name }}</b> ({{ $('Check Feedback').first().json.phone }}, {{ $('Check Feedback').first().json.address }}) sent private feedback on job {{ $('Check Feedback').first().json.job_id }}.</p><ul><li><b>Rating:</b> {{ $('Check Feedback').first().json.rating_label }}</li><li><b>Wants a call back:</b> {{ $('Check Feedback').first().json.wants_callback ? 'YES, please call within 1 business day' : 'no' }}</li></ul><blockquote>{{ $('Check Feedback').first().json.feedback_html }}</blockquote><p>This is separate from Google reviews. The customer saw the same Google review button as everyone else.</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Feedback Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "532a261d-8c2d-4ae1-9c3a-3aaf1234f3a6",
+      "name": "Referral",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        448
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/referral",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "6e752ee1-a287-423c-a532-c2682a08707d",
+      "name": "Find Referrer Job",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        448
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.referredByJob || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8cc7943a-c72d-49ca-99d7-d7a46a4244c9",
+      "name": "Check Referral",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        448
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// A referral is NOT the person's own consent: no AI call, no SMS. The office calls them manually.\nconst OFFICE_EMAIL = 'test-inbox@example.com'; // test inbox until a real office address exists\nconst b = $('Referral').first().json.body || {};\nconst fail = (message) => [{ json: { ok: false, message } }];\nconst jobId = String(b.referredByJob || '');\nconst job = $input.all().map(i => i.json).find(r => r && r.job_id === jobId);\nif (!job || !job.token || String(b.k || '') !== job.token) return fail('This link is not valid. Please use the link from your email, or call us.');\nconst name = String(b.name || '').trim().slice(0, 100);\nconst phone = String(b.phone || '').trim();\nif (!name) return fail('Please enter their name.');\nif (!/^\\+1[2-9]\\d{9}$/.test(phone)) return fail('Please enter a valid US phone number.');\nif (!['on', 'true', true].includes(b.hasPermission)) return fail('Please confirm they said it is OK for us to contact them.');\nconst now = DateTime.now().setZone('America/Chicago');\nreturn [{ json: {\n  ok: true,\n  lead_id: 'L-' + now.toMillis(),\n  created_at: now.toISO({ suppressMilliseconds: true }),\n  name,\n  phone,\n  message: 'Referred by ' + (job.name || 'a customer') + ' (job ' + jobId + '). Referrer says they agreed to be contacted.',\n  referrer_job: jobId,\n  referrer_name: job.name || '',\n  referrals_count: (Number(job.referrals_count) || 0) + 1,\n  is_test: job.is_test === true,\n  office_email: OFFICE_EMAIL,\n  reply: 'Thank you! We will reach out to them politely.'\n} }];"
+      }
+    },
+    {
+      "id": "833a16c2-1c4d-4378-ad2b-1fb1877247d2",
+      "name": "Referral OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        448
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "fb8e73d4-0a0d-4f46-a65e-0832cc123036",
+      "name": "Save Referral Lead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        352
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "created_at": "={{ $json.created_at }}",
+            "name": "={{ $json.name }}",
+            "phone": "={{ $json.phone }}",
+            "message": "={{ $json.message }}",
+            "source": "referral",
+            "consent_ai_call": false,
+            "consent_sms": false,
+            "dnc": false,
+            "status": "New - referral (call manually)",
+            "is_test": "={{ $json.is_test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_ai_call",
+              "displayName": "consent_ai_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_sms",
+              "displayName": "consent_sms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dnc",
+              "displayName": "dnc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_test",
+              "displayName": "is_test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b983c28f-ba44-4e55-95ca-bf79ae0d5a17",
+      "name": "Count Referral",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        352
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ijIqIYcz0QoAYpSm",
+          "cachedResultName": "Jobs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Referral').first().json.referrer_job }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "referrals_count": "={{ $('Check Referral').first().json.referrals_count }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "referrals_count",
+              "displayName": "referrals_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4aa6cd99-8d32-401b-83e0-b1281e394988",
+      "name": "Reply Referral",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        352
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Referral').first().json.reply }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "c5fee09e-e451-4186-b102-944bdd167057",
+      "name": "Email Office Referral",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        352
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Referral').first().json.office_email }}",
+        "subject": "={{ 'New referral: ' + $('Check Referral').first().json.name + ' from ' + $('Check Referral').first().json.referrer_name }}",
+        "emailType": "text",
+        "message": "={{ 'New referral lead ' + $('Check Referral').first().json.lead_id + '\\n\\nName: ' + $('Check Referral').first().json.name + '\\nPhone: ' + $('Check Referral').first().json.phone + '\\nReferred by: ' + $('Check Referral').first().json.referrer_name + ' (job ' + $('Check Referral').first().json.referrer_job + ')\\n\\nPlease call them yourself between 8am and 9pm Dallas time. No AI call and no SMS: they have not given their own consent yet. If they ask not to be contacted, set dnc = true on the lead.' }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Referral Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "7c5008b3-1ced-4e87-a9c4-3ba42c9de38b",
+      "name": "Reply Referral Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        576
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Review Feedback": {
+      "main": [
+        [
+          {
+            "node": "Find Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Job": {
+      "main": [
+        [
+          {
+            "node": "Check Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Feedback": {
+      "main": [
+        [
+          {
+            "node": "Feedback OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feedback OK?": {
+      "main": [
+        [
+          {
+            "node": "Private Feedback?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Feedback Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Private Feedback?": {
+      "main": [
+        [
+          {
+            "node": "Save Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Review Click",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Feedback": {
+      "main": [
+        [
+          {
+            "node": "Reply Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Feedback": {
+      "main": [
+        [
+          {
+            "node": "Tell Owner?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Click": {
+      "main": [
+        [
+          {
+            "node": "Reply Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell Owner?": {
+      "main": [
+        [
+          {
+            "node": "Email Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Referral": {
+      "main": [
+        [
+          {
+            "node": "Find Referrer Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Referrer Job": {
+      "main": [
+        [
+          {
+            "node": "Check Referral",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Referral": {
+      "main": [
+        [
+          {
+            "node": "Referral OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Referral OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Referral Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Referral Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Referral Lead": {
+      "main": [
+        [
+          {
+            "node": "Count Referral",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Referral": {
+      "main": [
+        [
+          {
+            "node": "Reply Referral",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Referral": {
+      "main": [
+        [
+          {
+            "node": "Email Office Referral",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

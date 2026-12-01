@@ -1,0 +1,832 @@
+{
+  "name": "[A6] Emergency Request",
+  "nodes": [
+    {
+      "id": "54d493b9-ac5b-48fa-be69-1f2b2749bff7",
+      "name": "Emergency Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/emergency",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "41b2d5ec-d15f-4938-8682-d129e838b6a4",
+      "name": "Check Emergency",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Test inboxes until a real client gives on-call + backup contacts (SMS/call after Twilio)\nconst ONCALL_EMAIL = 'test-inbox@example.com';\nconst BACKUP_EMAIL = 'test-inbox@example.com';\nconst ACK_BASE = 'https://pafekot783.app.n8n.cloud/webhook/abc/emergency-ack';\nconst PHONE = '(214) 555-0142';\nconst b = $('Emergency Request').first().json.body || {};\nconst fail = (message) => [{ json: { ok: false, message } }];\nconst yes = (v) => v === true || String(v).toLowerCase() === 'true' || v === 'on';\nconst name = String(b.name || '').trim().slice(0, 100);\nconst phone = String(b.phone || '').trim();\nconst address = String(b.address || '').trim().slice(0, 200);\nconst issue = String(b.issue || '').trim().slice(0, 2000);\nif (!name || !address || !issue) return fail('Please fill in your name, address and what is happening, or call us at ' + PHONE + '.');\nif (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return fail('Please enter a valid mobile number, or call us at ' + PHONE + '.');\n\nconst danger = yes(b.danger);\nconst gas = /\\bgas\\b|smell.*gas|spark|electric|wiring/i.test(issue);\nconst zip = (address.match(/\\b(\\d{5})(?:-\\d{4})?\\s*$/) || address.match(/\\b(\\d{5})\\b/) || [])[1] || '';\nconst inDfw = /^(75[0-3]|76[0-2])/.test(zip);\nconst priority = danger || gas ? 'P0' : 'P1';\nconst now = DateTime.now().setZone('America/Chicago');\nconst id = 'INC-' + now.toFormat('yyMMdd-HHmmss') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase();\nlet token = '';\nwhile (token.length < 32) token += Math.random().toString(16).slice(2);\ntoken = token.slice(0, 32);\nconst esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\nconst message = (danger || gas)\n  ? 'Request sent. If anyone is in danger or you smell gas, leave the house now and call 911 (and your gas company). Our on-call manager has been paged.'\n  : 'Urgent request sent. Our on-call manager has been paged and will call you shortly. If it gets worse, call us at ' + PHONE + '.';\n\nreturn [{ json: {\n  ok: true,\n  message,\n  incident_id: id,\n  token,\n  created_at: now.toISO({ suppressMilliseconds: true }),\n  created_text: now.toFormat('ccc LLL d, h:mm a'),\n  name, phone, address, zip,\n  in_dfw: inDfw,\n  issue,\n  danger,\n  gas,\n  priority,\n  consent_callback: yes(b.consent_ai_call),\n  source: String(b.source || 'website-emergency').slice(0, 50),\n  is_test: yes(b.is_test) || /test/i.test(name),\n  oncall_email: ONCALL_EMAIL,\n  backup_email: BACKUP_EMAIL,\n  ack_url: ACK_BASE + '?id=' + encodeURIComponent(id) + '&k=' + token,\n  maps_url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address),\n  name_html: esc(name), address_html: esc(address), issue_html: esc(issue).replace(/\\n/g, '<br>'),\n  flags_html: [\n    priority === 'P0' ? '<b style=\"color:#b00\">P0: possible danger' + (gas ? ' (gas/electric words in the message)' : '') + '. Make sure they called 911.</b>' : 'P1: structural/water emergency',\n    inDfw ? '' : '<b>ZIP ' + esc(zip || 'missing') + ' looks outside DFW.</b>'\n  ].filter(Boolean).join('<br>')\n} }];"
+      }
+    },
+    {
+      "id": "05367af4-fbf8-4472-a403-24d2d80edd82",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f173c520-99d5-4f13-8091-12845e635b5d",
+      "name": "Save Incident",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RKeaQheob0qQMH8m",
+          "cachedResultName": "Incidents"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "incident_id": "={{ $json.incident_id }}",
+            "token": "={{ $json.token }}",
+            "created_at": "={{ $json.created_at }}",
+            "name": "={{ $json.name }}",
+            "phone": "={{ $json.phone }}",
+            "address": "={{ $json.address }}",
+            "zip": "={{ $json.zip }}",
+            "in_dfw": "={{ $json.in_dfw }}",
+            "issue": "={{ $json.issue }}",
+            "danger": "={{ $json.danger }}",
+            "priority": "={{ $json.priority }}",
+            "consent_callback": "={{ $json.consent_callback }}",
+            "source": "={{ $json.source }}",
+            "status": "Paged",
+            "is_test": "={{ $json.is_test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "incident_id",
+              "displayName": "incident_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "zip",
+              "displayName": "zip",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "in_dfw",
+              "displayName": "in_dfw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue",
+              "displayName": "issue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "danger",
+              "displayName": "danger",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_callback",
+              "displayName": "consent_callback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_test",
+              "displayName": "is_test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e3b99afe-6443-4966-81eb-fbe92fd8f22b",
+      "name": "Reply OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Emergency').first().json.message, incident: $('Check Emergency').first().json.incident_id }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "6e2153e9-2ffa-4f7d-8f79-8217c845eddb",
+      "name": "Page On-Call",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Emergency').first().json.oncall_email }}",
+        "subject": "={{ '🚨 ' + $('Check Emergency').first().json.priority + ' EMERGENCY: ' + $('Check Emergency').first().json.name + ' - call ' + $('Check Emergency').first().json.phone }}",
+        "emailType": "html",
+        "message": "=<p>{{ $('Check Emergency').first().json.flags_html }}</p><p><b>{{ $('Check Emergency').first().json.name_html }}</b><br>Phone: <a href=\"tel:{{ $('Check Emergency').first().json.phone }}\">{{ $('Check Emergency').first().json.phone }}</a><br>Address: <a href=\"{{ $('Check Emergency').first().json.maps_url }}\">{{ $('Check Emergency').first().json.address_html }}</a></p><p><b>What is happening:</b><br>{{ $('Check Emergency').first().json.issue_html }}</p><p>Call them now. When you have it, press this so the backup is NOT paged:</p><p><a href=\"{{ $('Check Emergency').first().json.ack_url }}\" style=\"background:#b00;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px\">I'm on it</a></p><p>If nobody presses it within 5 minutes, the backup on-call person is emailed.<br>Incident {{ $('Check Emergency').first().json.incident_id }} · {{ $('Check Emergency').first().json.created_text }} (Dallas time)</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Emergency Line"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "f5f6c5c2-71d3-487d-adca-78e0f6d3402d",
+      "name": "Wait 5 Minutes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "e36c2161-5587-4431-95d5-a221fe716ad2",
+      "name": "Get Incident",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RKeaQheob0qQMH8m",
+          "cachedResultName": "Incidents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "incident_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Emergency').first().json.incident_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "0ae8853f-24d9-4993-aa23-482ac0d486e6",
+      "name": "Not Acknowledged?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.acknowledged_at }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "5540f6d0-4f29-4ede-9400-9c0d3cf05be9",
+      "name": "Email Backup",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Emergency').first().json.backup_email }}",
+        "subject": "={{ '🚨 ESCALATED (no answer in 5 min) ' + $('Check Emergency').first().json.priority + ': ' + $('Check Emergency').first().json.name + ' - call ' + $('Check Emergency').first().json.phone }}",
+        "emailType": "html",
+        "message": "=<p><b>The on-call manager did not confirm within 5 minutes. Please call this customer now.</b></p><p>{{ $('Check Emergency').first().json.flags_html }}</p><p><b>{{ $('Check Emergency').first().json.name_html }}</b><br>Phone: <a href=\"tel:{{ $('Check Emergency').first().json.phone }}\">{{ $('Check Emergency').first().json.phone }}</a><br>Address: <a href=\"{{ $('Check Emergency').first().json.maps_url }}\">{{ $('Check Emergency').first().json.address_html }}</a></p><p><b>What is happening:</b><br>{{ $('Check Emergency').first().json.issue_html }}</p><p><a href=\"{{ $('Check Emergency').first().json.ack_url }}\" style=\"background:#b00;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px\">I'm on it</a></p><p>Incident {{ $('Check Emergency').first().json.incident_id }} · received {{ $('Check Emergency').first().json.created_text }} (Dallas time)</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Emergency Line"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "e44e13c1-812a-4fc4-8bb1-f2347810e088",
+      "name": "Mark Escalated",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RKeaQheob0qQMH8m",
+          "cachedResultName": "Incidents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "incident_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Emergency').first().json.incident_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "escalated_at": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}",
+            "status": "Escalated to backup"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "escalated_at",
+              "displayName": "escalated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d9f777c1-9e6b-4192-b390-ae7c294cd5b3",
+      "name": "Reply Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "0432ba45-7004-4169-aaae-67dcf2d54731",
+      "name": "Ack Link",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        496
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "abc/emergency-ack",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "ff268df6-fa6a-48fa-bfab-df889b913253",
+      "name": "Find Incident",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        496
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RKeaQheob0qQMH8m",
+          "cachedResultName": "Incidents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "incident_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.query.id || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b2821df7-046a-4298-879c-71fa778dbdc7",
+      "name": "Check Ack",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        496
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q = $('Ack Link').first().json.query || {};\nconst id = String(q.id || '');\nconst row = $input.all().map(i => i.json).find(r => r && r.incident_id === id);\nconst esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst page = (title, body) => '<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>' + title + '</title></head><body style=\"font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.5\"><h2>' + title + '</h2>' + body + '</body></html>';\nif (!row || !row.token || String(q.k || '') !== row.token) {\n  return [{ json: { update: false, html: page('Link not valid', '<p>This link is not valid. Use the link from the emergency email.</p>') } }];\n}\nconst now = DateTime.now().setZone('America/Chicago');\nconst first = !row.acknowledged_at;\nconst when = first ? now.toFormat('h:mm a') : DateTime.fromISO(row.acknowledged_at).setZone('America/Chicago').toFormat('h:mm a');\nconst call = '<p><b>' + esc(row.name) + '</b>: <a href=\"tel:' + esc(row.phone) + '\">' + esc(row.phone) + '</a><br>' + esc(row.address) + '</p>';\nreturn [{ json: {\n  update: first,\n  incident_id: id,\n  at: now.toISO({ suppressMilliseconds: true }),\n  html: first\n    ? page('Thanks, you have it', '<p>Incident ' + esc(id) + ' is marked as handled by you (' + when + '). The backup will not be paged.</p>' + call)\n    : page('Already acknowledged', '<p>Incident ' + esc(id) + ' was already acknowledged at ' + when + '.</p>' + call)\n} }];"
+      }
+    },
+    {
+      "id": "4736171f-9512-4417-9599-bde9766fa068",
+      "name": "First Ack?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        496
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.update }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "2942a1a6-eaf1-4276-a84f-62981654d39c",
+      "name": "Mark Acknowledged",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        416
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RKeaQheob0qQMH8m",
+          "cachedResultName": "Incidents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "incident_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.incident_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "acknowledged_at": "={{ $json.at }}",
+            "status": "Acknowledged"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "acknowledged_at",
+              "displayName": "acknowledged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10a2b4f3-64b2-4c86-806a-08678bde217d",
+      "name": "Ack Page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        496
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Check Ack').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Emergency Request": {
+      "main": [
+        [
+          {
+            "node": "Check Emergency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Emergency": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Save Incident",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Incident": {
+      "main": [
+        [
+          {
+            "node": "Reply OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply OK": {
+      "main": [
+        [
+          {
+            "node": "Page On-Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page On-Call": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 Minutes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Incident": {
+      "main": [
+        [
+          {
+            "node": "Not Acknowledged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not Acknowledged?": {
+      "main": [
+        [
+          {
+            "node": "Email Backup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Backup": {
+      "main": [
+        [
+          {
+            "node": "Mark Escalated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack Link": {
+      "main": [
+        [
+          {
+            "node": "Find Incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Incident": {
+      "main": [
+        [
+          {
+            "node": "Check Ack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Ack": {
+      "main": [
+        [
+          {
+            "node": "First Ack?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First Ack?": {
+      "main": [
+        [
+          {
+            "node": "Mark Acknowledged",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Acknowledged": {
+      "main": [
+        [
+          {
+            "node": "Ack Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

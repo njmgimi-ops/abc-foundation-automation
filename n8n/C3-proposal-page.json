@@ -1,0 +1,579 @@
+{
+  "name": "[C3] Proposal Page",
+  "nodes": [
+    {
+      "id": "debe1ad2-4756-41b4-b53d-9801a0796fda",
+      "name": "Proposal Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "abc/proposal-data",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "5139582a-f817-4564-967b-e8ee32253126",
+      "name": "Get Proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.query.id || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "db5e00af-763d-4e5e-9a91-9f611b54a397",
+      "name": "Check Access",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q = $('Proposal Request').first().json.query || {};\nconst id = String(q.id || '');\nconst k = String(q.k || '');\nconst row = $input.all().map(i => i.json).find(r => r && r.proposal_id === id);\nif (!row || !row.token || k !== row.token) {\n  return [{ json: { ok: false, first_view: false, message: 'This proposal link is not valid. Please use the link from your email, or call us.' } }];\n}\nlet items = [];\ntry { items = JSON.parse(row.items_json || '[]'); } catch (e) { items = []; }\nreturn [{ json: {\n  ok: true,\n  first_view: !row.viewed_at,\n  proposal_id: row.proposal_id,\n  status: row.status || 'Sent',\n  proposal: {\n    id: row.proposal_id,\n    name: row.name || '',\n    address: row.address || '',\n    items,\n    total: Number(row.total) || 0,\n    deposit_pct: Number(row.deposit_pct) || 25,\n    deposit: Number(row.deposit) || 0,\n    status: row.status || 'Sent',\n    notes: row.notes || '',\n    sign_url: row.sign_url || '',\n    pay_url: row.stripe_payment_link || ''\n  }\n} }];"
+      }
+    },
+    {
+      "id": "842fe1e3-1a52-4037-a0bb-f5b5a03ef5e7",
+      "name": "Reply Proposal",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.ok ? { ok: true, proposal: $json.proposal } : { ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "1264e3d1-2df6-4dff-b813-468d6b46355c",
+      "name": "First View?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.first_view }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "30b19d69-efa7-4ea4-887b-7e51bec83b2c",
+      "name": "Mark Viewed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        -96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.proposal_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "viewed_at": "={{ $now.setZone('America/Chicago').toISO({ suppressMilliseconds: true }) }}",
+            "status": "={{ $json.status === 'Sent' ? 'Viewed' : $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "viewed_at",
+              "displayName": "viewed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "31776c26-7aba-439e-b4dc-ff2eded595a6",
+      "name": "Proposal Action",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/proposal-action",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "88aaa8cd-e49a-40bb-88f9-79a5dc9c28f6",
+      "name": "Find Proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.proposalId || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "b7d5a38a-f985-44e4-afd0-729575d4169b",
+      "name": "Check Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const OFFICE_EMAIL = 'test-inbox@example.com'; // test inbox until a real office address exists\nconst b = $('Proposal Action').first().json.body || {};\nconst fail = (message) => [{ json: { ok: false, message } }];\nconst id = String(b.proposalId || '');\nconst row = $input.all().map(i => i.json).find(r => r && r.proposal_id === id);\nif (!row || !row.token || String(b.k || '') !== row.token) return fail('This proposal link is not valid. Please use the link from your email, or call us.');\n\nconst labels = { question: 'Question', sign_clicked: 'Sign clicked', pay_clicked: 'Pay clicked', optout: 'Stopped reminders' };\nconst action = String(b.action || '');\nif (!labels[action]) return fail('Unknown action.');\nconst question = String(b.question || '').trim().slice(0, 1000);\nif (action === 'question' && !question) return fail('Please type your question.');\n\nconst now = DateTime.now().setZone('America/Chicago');\nconst esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst prev = String(row.questions || '').trim();\nconst entry = '[' + now.toFormat('LLL d, h:mm a') + '] ' + question;\nconst messages = {\n  question: 'Thanks! We got your question and will reply within 1 business day.',\n  optout: 'Done. We will not send more reminder emails about this proposal. Your proposal link still works.'\n};\nreturn [{ json: {\n  ok: true,\n  proposal_id: id,\n  action,\n  action_label: labels[action],\n  is_question: action === 'question',\n  followup_optout: action === 'optout' ? true : row.followup_optout === true,\n  questions: action === 'question' ? (prev ? prev + '\\n' + entry : entry) : prev,\n  question_html: esc(question),\n  at: now.toISO({ suppressMilliseconds: true }),\n  name: row.name || '',\n  phone: row.phone || '',\n  sent_to: row.sent_to || '',\n  total: Number(row.total) || 0,\n  office_email: OFFICE_EMAIL,\n  message: messages[action] || 'OK'\n} }];"
+      }
+    },
+    {
+      "id": "bfa93138-0524-462f-8897-b9282ce7e50b",
+      "name": "Action OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "6eabc81d-9db6-4808-86ba-07b42ab25d87",
+      "name": "Save Action",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.proposal_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "last_action": "={{ $json.action_label }}",
+            "last_action_at": "={{ $json.at }}",
+            "questions": "={{ $json.questions }}",
+            "followup_optout": "={{ $json.followup_optout }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "last_action",
+              "displayName": "last_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_action_at",
+              "displayName": "last_action_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "questions",
+              "displayName": "questions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followup_optout",
+              "displayName": "followup_optout",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d7e9fa99-44c5-419f-bf0b-a635d6d612a9",
+      "name": "Reply Action",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        240
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Action').first().json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "b0880ddd-cff1-497f-83c5-91ef9292edb8",
+      "name": "Is Question?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Check Action').first().json.is_question }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "634de8d2-9065-4f49-8079-3e4d494acd57",
+      "name": "Email Office",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        160
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Action').first().json.office_email }}",
+        "subject": "={{ 'Question on proposal ' + $('Check Action').first().json.proposal_id + ' from ' + $('Check Action').first().json.name }}",
+        "emailType": "html",
+        "message": "=<p><b>{{ $('Check Action').first().json.name }}</b> ({{ $('Check Action').first().json.phone }}, {{ $('Check Action').first().json.sent_to }}) asked about proposal {{ $('Check Action').first().json.proposal_id }}:</p><blockquote>{{ $('Check Action').first().json.question_html }}</blockquote><p>Please reply within 1 business day. Do not quote financing rates or approvals; only the lender can.</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Proposal Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "1eae06be-7102-4a80-8df4-2115538fd8a1",
+      "name": "Reply Action Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        432
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Proposal Request": {
+      "main": [
+        [
+          {
+            "node": "Get Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Proposal": {
+      "main": [
+        [
+          {
+            "node": "Check Access",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Access": {
+      "main": [
+        [
+          {
+            "node": "Reply Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Proposal": {
+      "main": [
+        [
+          {
+            "node": "First View?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First View?": {
+      "main": [
+        [
+          {
+            "node": "Mark Viewed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proposal Action": {
+      "main": [
+        [
+          {
+            "node": "Find Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Proposal": {
+      "main": [
+        [
+          {
+            "node": "Check Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Action": {
+      "main": [
+        [
+          {
+            "node": "Action OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Action Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Action": {
+      "main": [
+        [
+          {
+            "node": "Reply Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Action": {
+      "main": [
+        [
+          {
+            "node": "Is Question?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Question?": {
+      "main": [
+        [
+          {
+            "node": "Email Office",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

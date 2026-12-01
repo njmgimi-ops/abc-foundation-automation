@@ -1,0 +1,295 @@
+{
+  "name": "[A5] Vapi End-of-Call Report",
+  "nodes": [
+    {
+      "id": "8f3e3c36-fe19-4526-878e-6bd9761a5fc6",
+      "name": "Vapi Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/vapi-events",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "d5e8f371-c975-4454-8762-a639662b411d",
+      "name": "End-of-call report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.message.type }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "end-of-call-report"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "d24e7f5f-283d-48cf-b803-9a02aaa4e126",
+      "name": "Map Call Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const m = $input.first().json.body.message || {};\nconst call = m.call || {};\nconst art = m.artifact || {};\nconst analysis = m.analysis || {};\nconst startedAt = m.startedAt || call.startedAt || '';\nconst endedAt = m.endedAt || call.endedAt || '';\nlet dur = Number(m.durationSeconds);\nif (!dur && startedAt && endedAt) dur = Math.round((new Date(endedAt) - new Date(startedAt)) / 1000);\nconst success = analysis.successEvaluation;\n\n// --- Lead score from the Vapi structured output \"lead_qualification\" ---\n// Vapi puts it at message.artifact.structuredOutputs[<id>].result\nlet lead = null;\nconst outs = art.structuredOutputs || {};\nfor (const k of Object.keys(outs)) {\n  const o = outs[k] || {};\n  if (o.name === 'lead_qualification' || (o.result && typeof o.result === 'object' && 'isOwner' in o.result)) { lead = o.result; break; }\n}\nlet score = '', reason = '';\nif (lead) {\n  const zip = String(lead.zip || '');\n  const inDfw = /^(75[0-3]|76[0-2])\\d{2}$/.test(zip); // Dallas-Fort Worth ZIP prefixes\n  const symptoms = Array.isArray(lead.symptoms) ? lead.symptoms : [];\n  const soon = ['now', 'this_week', 'this_month'].includes(lead.timeline) || lead.urgency === 'emergency' || lead.urgency === 'high';\n  // Cold only when the area is wrong. isOwner=false can also mean \"never asked\" (Vapi fills false when unknown),\n  // so a non-owner / unconfirmed owner is Warm, never Cold.\n  if (zip && !inDfw) { score = 'Cold'; reason = 'ZIP ' + zip + ' is outside DFW'; }\n  else if (lead.isOwner === true && inDfw && symptoms.length && soon) { score = 'Hot'; reason = 'Owner, DFW ZIP ' + zip + ', symptoms (' + symptoms.join(', ') + '), timeline ' + lead.timeline; }\n  else { score = 'Warm'; reason = 'Missing: ' + [lead.isOwner === true ? '' : 'owner confirmation', inDfw ? '' : 'DFW ZIP', symptoms.length ? '' : 'symptoms', soon ? '' : 'near-term timeline'].filter(Boolean).join(', '); }\n}\n\nreturn [{ json: {\n  call_id: call.id || '',\n  started_at: startedAt,\n  ended_at: endedAt,\n  duration_sec: dur || 0,\n  call_type: call.type || '',\n  customer_number: (call.customer && call.customer.number) || '',\n  ended_reason: m.endedReason || call.endedReason || '',\n  success: success === undefined || success === null ? '' : String(success),\n  summary: analysis.summary || m.summary || '',\n  transcript: String(art.transcript || m.transcript || '').slice(0, 50000),\n  recording_url: art.recordingUrl || m.recordingUrl || '',\n  cost: Number(m.cost || call.cost || 0),\n  assistant_name: (m.assistant && m.assistant.name) || (call.assistant && call.assistant.name) || '',\n  score,\n  score_reason: reason,\n  structured_json: lead ? JSON.stringify(lead) : ''\n} }];"
+      }
+    },
+    {
+      "id": "db3a9613-f41f-41c2-8091-a38341a9e020",
+      "name": "Save Call",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vf69o2dKDNBtIXSU",
+          "cachedResultName": "Calls"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "call_id": "={{ $json.call_id }}",
+            "started_at": "={{ $json.started_at }}",
+            "ended_at": "={{ $json.ended_at }}",
+            "duration_sec": "={{ $json.duration_sec }}",
+            "call_type": "={{ $json.call_type }}",
+            "customer_number": "={{ $json.customer_number }}",
+            "ended_reason": "={{ $json.ended_reason }}",
+            "success": "={{ $json.success }}",
+            "summary": "={{ $json.summary }}",
+            "transcript": "={{ $json.transcript }}",
+            "recording_url": "={{ $json.recording_url }}",
+            "cost": "={{ $json.cost }}",
+            "assistant_name": "={{ $json.assistant_name }}",
+            "score": "={{ $json.score }}",
+            "score_reason": "={{ $json.score_reason }}",
+            "structured_json": "={{ $json.structured_json }}"
+          },
+          "schema": [
+            {
+              "id": "call_id",
+              "displayName": "call_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_at",
+              "displayName": "started_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ended_at",
+              "displayName": "ended_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_sec",
+              "displayName": "duration_sec",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_type",
+              "displayName": "call_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_number",
+              "displayName": "customer_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ended_reason",
+              "displayName": "ended_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "success",
+              "displayName": "success",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transcript",
+              "displayName": "transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recording_url",
+              "displayName": "recording_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cost",
+              "displayName": "cost",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assistant_name",
+              "displayName": "assistant_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "structured_json",
+              "displayName": "structured_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Vapi Event": {
+      "main": [
+        [
+          {
+            "node": "End-of-call report?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "End-of-call report?": {
+      "main": [
+        [
+          {
+            "node": "Map Call Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Call Fields": {
+      "main": [
+        [
+          {
+            "node": "Save Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

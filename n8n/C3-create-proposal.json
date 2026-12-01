@@ -1,0 +1,504 @@
+{
+  "name": "[C3] Create Proposal",
+  "nodes": [
+    {
+      "id": "f7ae5039-4f8d-4dad-8cd7-08d761586a8a",
+      "name": "Inspector Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "authentication": "none",
+        "formTitle": "New foundation repair proposal",
+        "formDescription": "For ABC inspectors. Fill this in at the end of the inspection. The homeowner gets an email with a private link to the proposal.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Appointment ID",
+              "fieldName": "appointment_id",
+              "fieldType": "text",
+              "placeholder": "APT-1795719343810",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Steel push piers (count)",
+              "fieldName": "piers",
+              "fieldType": "number",
+              "placeholder": "e.g. 12",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Price per pier ($)",
+              "fieldName": "pier_price",
+              "fieldType": "number",
+              "defaultValue": "595",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Drainage correction ($, 0 if none)",
+              "fieldName": "drainage",
+              "fieldType": "number",
+              "defaultValue": "0"
+            },
+            {
+              "fieldLabel": "Permit & engineering ($)",
+              "fieldName": "permit",
+              "fieldType": "number",
+              "defaultValue": "350"
+            },
+            {
+              "fieldLabel": "Other item (optional)",
+              "fieldName": "extra_item",
+              "fieldType": "text",
+              "placeholder": "e.g. Interior drywall crack repair"
+            },
+            {
+              "fieldLabel": "Other item price ($)",
+              "fieldName": "extra_cost",
+              "fieldType": "number",
+              "defaultValue": "0"
+            },
+            {
+              "fieldLabel": "Deposit to schedule (%)",
+              "fieldName": "deposit_pct",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "25"
+                  },
+                  {
+                    "option": "30"
+                  },
+                  {
+                    "option": "50"
+                  }
+                ]
+              },
+              "defaultValue": "25"
+            },
+            {
+              "fieldLabel": "Notes for the homeowner (optional)",
+              "fieldName": "notes",
+              "fieldType": "textarea"
+            },
+            {
+              "fieldLabel": "Test proposal",
+              "fieldName": "is_test",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes, this is a test"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Create & email proposal",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Got it. The proposal is emailed to the homeowner within a minute, with a copy to the office. If something is wrong (for example the appointment ID), the office gets an email explaining what to fix."
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "a0d492d0-5e6e-4b0a-871d-2a9d48a114f2",
+      "name": "Get Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq",
+          "cachedResultName": "Appointments"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7e6d9bcb-7109-44c4-8810-153d459abab4",
+      "name": "Build Proposal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst TEST_INBOX = 'test-inbox@example.com';\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation';\nconst f = $('Inspector Form').first().json;\nconst pick = (name, label) => (f[name] !== undefined ? f[name] : f[label]);\nconst num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };\nconst fail = (message) => [{ json: { ok: false, message } }];\n\nconst apptId = String(pick('appointment_id', 'Appointment ID') || '').trim();\nconst rows = $input.all().map(i => i.json).filter(r => r && r.appointment_id);\nconst row = rows.find(r => r.appointment_id === apptId);\nif (!row) return fail('Appointment ' + apptId + ' was not found. Check the ID and try again.');\n\nconst piers = num(pick('piers', 'Steel push piers (count)'));\nconst pierPrice = num(pick('pier_price', 'Price per pier ($)'), 595);\nconst drainage = num(pick('drainage', 'Drainage correction ($, 0 if none)'));\nconst permit = num(pick('permit', 'Permit & engineering ($)'));\nconst extraItem = String(pick('extra_item', 'Other item (optional)') || '').trim();\nconst extraCost = num(pick('extra_cost', 'Other item price ($)'));\nconst pct = num(pick('deposit_pct', 'Deposit to schedule (%)'), 25);\nconst notes = String(pick('notes', 'Notes for the homeowner (optional)') || '').trim().slice(0, 1000);\nconst isTest = [].concat(pick('is_test', 'Test proposal') || []).length > 0;\n\nif (!Number.isInteger(piers) || piers < 0 || piers > 60) return fail('Pier count must be a whole number from 0 to 60.');\nif (pierPrice < 0 || drainage < 0 || permit < 0 || extraCost < 0) return fail('Prices cannot be negative.');\nif (![25, 30, 50].includes(pct)) return fail('Deposit must be 25, 30 or 50 percent.');\n\nconst items = [];\nif (piers > 0) items.push({ name: 'Steel push piers', qty: piers, unit: pierPrice });\nif (drainage > 0) items.push({ name: 'Drainage correction', qty: 1, unit: drainage });\nif (extraItem && extraCost > 0) items.push({ name: extraItem.slice(0, 80), qty: 1, unit: extraCost });\nif (permit > 0) items.push({ name: 'Permit & engineering', qty: 1, unit: permit });\nconst total = Math.round(items.reduce((s, i) => s + i.qty * i.unit, 0) * 100) / 100;\nif (total <= 0) return fail('The proposal total is $0. Add at least one priced item.');\nconst deposit = Math.round(total * pct) / 100;\n\nlet token = '';\ntry { token = require('crypto').randomBytes(16).toString('hex'); }\ncatch (e) { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; for (let i = 0; i < 32; i++) token += a[Math.floor(Math.random() * a.length)]; }\nconst now = DateTime.now().setZone(TZ);\nconst proposalId = 'P-' + now.toFormat('yyMMdd') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();\nconst link = SITE + '/proposal.html?id=' + encodeURIComponent(proposalId) + '&k=' + token;\nconst sendTo = (row.confirmation_sent_to || '').includes('@') ? row.confirmation_sent_to : TEST_INBOX;\nconst usd = (n) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });\nconst esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\nreturn [{ json: {\n  ok: true,\n  proposal_id: proposalId,\n  token,\n  appointment_id: apptId,\n  name: row.name || '',\n  first_name: (row.name || 'there').trim().split(' ')[0],\n  phone: row.phone || '',\n  address: row.address || '',\n  items_json: JSON.stringify(items),\n  items_html: items.map(i => '<li>' + esc(i.name) + (i.qty > 1 ? ' x ' + i.qty : '') + ': ' + usd(i.qty * i.unit) + '</li>').join(''),\n  total,\n  total_label: usd(total),\n  deposit_pct: pct,\n  deposit,\n  deposit_label: usd(deposit),\n  notes,\n  notes_html: notes ? '<p><b>Inspector notes:</b> ' + esc(notes) + '</p>' : '',\n  is_test: isTest,\n  send_to: sendTo,\n  sent_at: now.toISO({ suppressMilliseconds: true }),\n  link\n} }];"
+      }
+    },
+    {
+      "id": "57dc9d69-5948-4ad7-aeeb-6b07791c38fb",
+      "name": "Proposal OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3a0c729b-e135-479d-83d2-e7400815a33b",
+      "name": "Save Proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF",
+          "cachedResultName": "Proposals"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "proposal_id": "={{ $json.proposal_id }}",
+            "token": "={{ $json.token }}",
+            "appointment_id": "={{ $json.appointment_id }}",
+            "name": "={{ $json.name }}",
+            "phone": "={{ $json.phone }}",
+            "address": "={{ $json.address }}",
+            "items_json": "={{ $json.items_json }}",
+            "total": "={{ $json.total }}",
+            "deposit_pct": "={{ $json.deposit_pct }}",
+            "deposit": "={{ $json.deposit }}",
+            "status": "Sent",
+            "sent_to": "={{ $json.send_to }}",
+            "sent_at": "={{ $json.sent_at }}",
+            "followup_step": 0,
+            "notes": "={{ $json.notes }}",
+            "is_test": "={{ $json.is_test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "proposal_id",
+              "displayName": "proposal_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "items_json",
+              "displayName": "items_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "deposit_pct",
+              "displayName": "deposit_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "deposit",
+              "displayName": "deposit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sent_to",
+              "displayName": "sent_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followup_step",
+              "displayName": "followup_step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_test",
+              "displayName": "is_test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "978db4f1-d981-492b-a800-f7e7503334a4",
+      "name": "Email Proposal",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Build Proposal').first().json.send_to }}",
+        "subject": "={{ 'Your foundation repair proposal ' + $('Build Proposal').first().json.proposal_id }}",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Build Proposal').first().json.first_name }},</p><p>Thanks for having us out today. Here is your foundation repair proposal for {{ $('Build Proposal').first().json.address }}:</p><ul>{{ $('Build Proposal').first().json.items_html }}</ul><p><b>Total: {{ $('Build Proposal').first().json.total_label }}</b><br>Deposit to schedule ({{ $('Build Proposal').first().json.deposit_pct }}%): {{ $('Build Proposal').first().json.deposit_label }}</p>{{ $('Build Proposal').first().json.notes_html }}<p><a href=\"{{ $('Build Proposal').first().json.link }}\">View your proposal online</a></p><p>Questions? Use the \"I have a question\" button on that page or reply to this email.</p><p>ABC Foundation Repair<br>Dallas-Fort Worth</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair",
+          "bccList": "test-inbox@example.com"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "86c82bb9-807d-46a5-b8f2-6cbd01c1e1f1",
+      "name": "Email Form Error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        224
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "test-inbox@example.com",
+        "subject": "={{ 'Proposal NOT sent for ' + ($('Inspector Form').first().json.appointment_id || $('Inspector Form').first().json['Appointment ID'] || 'unknown appointment') }}",
+        "emailType": "text",
+        "message": "={{ 'The inspector proposal form was submitted but no proposal was sent.\\n\\nReason: ' + $json.message + '\\n\\nPlease fix it and submit the form again.' }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Proposal Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Inspector Form": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments": {
+      "main": [
+        [
+          {
+            "node": "Build Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Proposal": {
+      "main": [
+        [
+          {
+            "node": "Proposal OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proposal OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Form Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Proposal": {
+      "main": [
+        [
+          {
+            "node": "Email Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}
