@@ -1,0 +1,307 @@
+{
+  "name": "[A5] Reactivation Calls (dry run)",
+  "nodes": [
+    {
+      "id": "5568cffb-d2e0-4889-be4c-cd44d4122e5c",
+      "name": "Sticky Note 5568cffb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        800
+      ],
+      "parameters": {
+        "content": "## [A5] Reactivation Calls (DRY RUN)\nMonthly on the 1st at 10 AM, or POST abc/reactivation-preview with olderThanDays, includeTest, batchSize.\nPicks old leads that may get an AI call: consent_ai_call = true, not DNC, US number, not booked, no call in 30 days, older than 180 days, 8 AM to 9 PM in their time zone (area code), batch of 20.\nNobody is called: the office gets a report. Free Vapi numbers are inbound only; add POST api.vapi.ai/call when the client imports a Twilio, Telnyx or DIDWW number.",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "35a400c9-25e5-4245-aeb3-9c7246cb4e31",
+      "name": "Monthly 1st 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 1,
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 10,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "097a0b2d-c8bd-4cca-874b-2233ce2151e5",
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Preview can lower the age filter and include test leads to see the report with practice data.\nconst b = ($input.first().json || {}).body || {};\nconst days = Number.isFinite(Number(b.olderThanDays)) ? Math.max(0, Number(b.olderThanDays)) : 180;\nreturn [{ json: { older_than_days: days, include_test: String(b.includeTest) === 'true', batch: Math.min(50, Math.max(1, Number(b.batchSize) || 20)) } }];"
+      }
+    },
+    {
+      "id": "da882e4c-dc9d-43b0-993c-e5fba021184a",
+      "name": "Reactivation Preview",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/reactivation-preview",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "a58983c1-ba9f-4d22-a29f-44f527c5baee",
+      "name": "Get Leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6f2f0e4a-b24e-4934-85c6-15846ec5440f",
+      "name": "Get Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d7fccfc9-497d-4a0b-9608-96fdc1179365",
+      "name": "Get Calls",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vf69o2dKDNBtIXSU"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ee74bbed-0d77-42b3-88f1-a507727e11ae",
+      "name": "Office Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "bd7f6ed4-7df5-4083-8ea2-ba1a8db4e31b",
+      "name": "Plan Calls (dry run)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// DRY RUN: nobody is called. Free Vapi numbers only take inbound calls; outbound needs a Twilio/Telnyx/DIDWW\n// number imported into Vapi. When the client has one, replace the report email with POST https://api.vapi.ai/call\n// (Vapi credential, assistantId, phoneNumberId, customer.number) for the \"call now\" list.\n// Rules (FCC 24-17 / TCPA): only leads with consent_ai_call = true and dnc != true; 8 AM to 9 PM recipient local time.\nconst TZ = 'America/Chicago';\nconst OFFICE_EMAIL = $('Office Inbox').first().json.emailAddress;\nconst S = $('Settings').first().json;\nconst now = DateTime.now();\nconst esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// US area code to time zone (only the codes we expect; anything else is treated as Central and flagged).\nconst ZONES = { 'America/Chicago': ['214','469','972','945','817','682','940','903','430','254','512','737','210','726','713','281','832','346','409','936','979','361','956','325','806','830'],\n  'America/Denver': ['915','303','720','505','575','801','385'], 'America/Los_Angeles': ['213','310','415','619','206','503','702'], 'America/New_York': ['212','646','917','305','404','617','202'] };\nconst zoneOf = p => { const ac = String(p).slice(2, 5); for (const [z, list] of Object.entries(ZONES)) if (list.includes(ac)) return { z, known: true }; return { z: TZ, known: false }; };\nconst booked = new Set($('Get Appointments').all().map(i => i.json).filter(a => a && a.phone && ['Booked', 'Rescheduled', 'Completed'].includes(a.status)).map(a => a.phone));\nconst recentCall = new Set($('Get Calls').all().map(i => i.json).filter(c => c && c.customer_number && DateTime.fromISO(String(c.started_at || c.createdAt || ''), { setZone: true }) > now.minus({ days: 30 })).map(c => c.customer_number));\nconst callNow = [], queued = [], skipped = [];\nfor (const r of $('Get Leads').all().map(i => i.json)) {\n  if (!r || !r.lead_id) continue;\n  const label = esc(r.lead_id) + ' ' + esc(r.name || '') + ' (' + esc(r.phone || 'no phone') + ')';\n  if (r.is_test === true && !S.include_test) continue;\n  const why = [];\n  if (r.consent_ai_call !== true) why.push('no AI-call consent');\n  if (r.dnc === true) why.push('DNC');\n  if (!/^\\+1\\d{10}$/.test(String(r.phone || ''))) why.push('not a US E.164 number');\n  if (/booked|closed|not interested/i.test(String(r.status || ''))) why.push('status ' + r.status);\n  if (r.phone && booked.has(r.phone)) why.push('already booked');\n  if (r.phone && recentCall.has(r.phone)) why.push('called in the last 30 days');\n  const created = DateTime.fromISO(String(r.created_at || r.createdAt || ''), { setZone: true });\n  if (!created.isValid || now.diff(created, 'days').days < S.older_than_days) why.push('newer than ' + S.older_than_days + ' days');\n  if (why.length) { skipped.push(label + ': ' + why.join(', ')); continue; }\n  const zz = zoneOf(r.phone);\n  const local = now.setZone(zz.z);\n  const ok = local.hour >= 8 && local.hour < 21;\n  const line = label + ', local time ' + local.toFormat('h:mm a') + (zz.known ? '' : ' (area code not in the list, treated as Central)');\n  if (ok && callNow.length < S.batch) callNow.push(line); else queued.push(line + (ok ? ' (next batch)' : ' (outside 8 AM to 9 PM, next morning)'));\n}\nconst li = a => a.length ? '<ul>' + a.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p>None.</p>';\nconst html = '<p><b>DRY RUN: no calls were placed.</b> Free Vapi numbers only take inbound calls; outbound AI calls start when an imported number (Twilio, Telnyx or DIDWW) is added.</p>'\n  + '<p>Rules used: consent_ai_call = true, not DNC, US number, not booked, not called in 30 days, lead older than ' + S.older_than_days + ' days, 8 AM to 9 PM recipient time, batch of ' + S.batch + '.</p>'\n  + '<h3>Would call now (' + callNow.length + ')</h3>' + li(callNow)\n  + '<h3>Queued (' + queued.length + ')</h3>' + li(queued)\n  + '<h3>Skipped (' + skipped.length + ')</h3>' + li(skipped);\nreturn [{ json: { to: OFFICE_EMAIL, subject: 'Reactivation calls (dry run): ' + callNow.length + ' to call, ' + queued.length + ' queued, ' + skipped.length + ' skipped', html } }];"
+      }
+    },
+    {
+      "id": "82ed08ac-2036-4205-9cd9-4dfaad86796a",
+      "name": "Email Office Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1500,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Office Bot"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    }
+  ],
+  "connections": {
+    "Monthly 1st 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reactivation Preview": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Leads": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments": {
+      "main": [
+        [
+          {
+            "node": "Get Calls",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Calls": {
+      "main": [
+        [
+          {
+            "node": "Office Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Inbox": {
+      "main": [
+        [
+          {
+            "node": "Plan Calls (dry run)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Calls (dry run)": {
+      "main": [
+        [
+          {
+            "node": "Email Office Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

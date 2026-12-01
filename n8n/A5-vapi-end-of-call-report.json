@@ -247,6 +247,97 @@
           ]
         }
       }
+    },
+    {
+      "id": "b1hook-0001",
+      "name": "Missed Call Check (B1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1LpZB02bmxhovitp"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "call_id": "={{ $('Map Call Fields').item.json.call_id }}",
+            "customer_number": "={{ $('Map Call Fields').item.json.customer_number }}",
+            "ended_reason": "={{ $('Map Call Fields').item.json.ended_reason }}",
+            "duration_sec": "={{ $('Map Call Fields').item.json.duration_sec }}",
+            "call_type": "={{ $('Map Call Fields').item.json.call_type }}",
+            "summary": "={{ $('Map Call Fields').item.json.summary }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "call_id",
+              "displayName": "call_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "customer_number",
+              "displayName": "customer_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "ended_reason",
+              "displayName": "ended_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "duration_sec",
+              "displayName": "duration_sec",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "call_type",
+              "displayName": "call_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
     }
   ],
   "connections": {
@@ -277,6 +368,17 @@
         [
           {
             "node": "Save Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Call": {
+      "main": [
+        [
+          {
+            "node": "Missed Call Check (B1)",
             "type": "main",
             "index": 0
           }

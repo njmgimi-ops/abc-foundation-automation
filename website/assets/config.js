@@ -51,6 +51,8 @@ window.ABC_CONFIG = {
     jobCompliance:  "abc/job-compliance",     // D3 — ops-job.html saves a step (811 / utilities / permit)
     jobComplianceData: "abc/job-compliance-data", // D3 — GET ?job=&k= loads the job for ops-job.html
     crewSchedule:   "abc/crew-schedule",      // D4 — ops-job.html books the crew + orders materials
+    missedCall:     "abc/missed-call",        // B1 — test a dropped call (A5 calls B1 after every Vapi call)
+    reactivationPreview: "abc/reactivation-preview", // A5 reactivation dry run report
     labEvent:       "abc/lab-event"           // Automation Lab — simulated backend events
   }
 };

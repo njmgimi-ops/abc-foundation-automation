@@ -1,0 +1,412 @@
+{
+  "name": "[B1] Missed Call Follow-up",
+  "nodes": [
+    {
+      "id": "92751d91-bce4-4ec9-83b0-78a213bcca58",
+      "name": "Sticky Note 92751d91",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        800
+      ],
+      "parameters": {
+        "content": "## [B1] Missed Call Follow-up (email, no Twilio)\nCalled by [A5] Vapi End-of-Call Report after each call is saved (fire and forget). Test: POST abc/missed-call with customer_number, ended_reason, duration_sec.\nMissed = inbound call under 20 seconds, or no-answer / busy / silence time-out / error.\nOffice always gets a call-back email (lead, upcoming inspection, summary). The caller gets a sorry-we-missed-you email with a booking or reschedule link, only if we have their email and they are not DNC or opted out.\nSMS text-back: add later with Twilio or WhatsApp.",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "80d71410-1de5-4330-831e-e664cb11f11e",
+      "name": "From Call Log (A5)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "call_id",
+              "type": "string"
+            },
+            {
+              "name": "customer_number",
+              "type": "string"
+            },
+            {
+              "name": "ended_reason",
+              "type": "string"
+            },
+            {
+              "name": "duration_sec",
+              "type": "number"
+            },
+            {
+              "name": "call_type",
+              "type": "string"
+            },
+            {
+              "name": "summary",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cad29b28-6742-44c4-b33b-fec0155f0e14",
+      "name": "Normalize Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json || {};\nconst c = j.body && typeof j.body === 'object' ? j.body : j;\nreturn [{ json: {\n  call_id: String(c.call_id || c.callId || ''),\n  phone: String(c.customer_number || c.phone || '').trim(),\n  ended_reason: String(c.ended_reason || c.endedReason || ''),\n  duration_sec: Number(c.duration_sec || c.durationSec || 0),\n  call_type: String(c.call_type || c.callType || 'inboundPhoneCall'),\n  summary: String(c.summary || '').slice(0, 600)\n} }];"
+      }
+    },
+    {
+      "id": "9243a7dc-9e0a-43ac-9910-ab10d7326a02",
+      "name": "Missed Call Test",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/missed-call",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "6a1d3ff1-c2aa-4b2c-999c-bcc2be14f804",
+      "name": "Find Lead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Call').first().json.phone || '-' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "bbd66850-edab-47a8-84a0-25814f4fade1",
+      "name": "Find Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Call').first().json.phone || '-' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ac16dd7a-91fb-40cf-901a-c6ab71a92eea",
+      "name": "Office Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "3ffbf129-fe90-4785-a28e-bc5aecc19ae7",
+      "name": "Missed?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// A call counts as missed when it dropped early or never connected. Vapi answers every call,\n// so \"missed\" means: under 20 seconds, no answer, busy, silence time-out, or a call error.\nconst TZ = 'America/Chicago';\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation';\nconst OFFICE_PHONE = '(214) 555-0142';\nconst OFFICE_EMAIL = $('Office Inbox').first().json.emailAddress;\nconst c = $('Normalize Call').first().json;\nif (!/^\\+\\d{8,15}$/.test(c.phone)) return [];\nif (!/inbound/i.test(c.call_type)) return [];\nconst dropped = c.duration_sec > 0 && c.duration_sec < 20;\nconst failed = /did-not-answer|no-answer|busy|silence-timed-out|error|failed|voicemail/i.test(c.ended_reason);\nif (!dropped && !failed) return [];\nconst esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lead = $('Find Lead').all().map(i => i.json).find(r => r && r.lead_id);\nconst now = DateTime.now().setZone(TZ);\nconst appts = $('Find Appointments').all().map(i => i.json).filter(r => r && r.appointment_id);\nconst upcoming = appts.filter(a => ['Booked', 'Rescheduled'].includes(a.status) && DateTime.fromISO(String(a.slot_start), { setZone: true }) > now)\n  .sort((a, b) => String(a.slot_start).localeCompare(String(b.slot_start)))[0];\nconst isTest = (lead && lead.is_test === true) || /test/i.test(String((upcoming && upcoming.source) || ''));\nlet email = String((lead && lead.email) || (upcoming && upcoming.confirmation_sent_to) || '').trim();\nif (/@example\\.(com|org|net)$/i.test(email)) email = isTest ? OFFICE_EMAIL : '';\nconst canEmail = email.includes('@') && !(lead && (lead.dnc === true || lead.nurture_optout === true));\nconst name = String((lead && lead.name) || (upcoming && upcoming.name) || '').trim();\nconst first = esc(name.split(' ')[0] || 'there');\nconst why = dropped ? 'the call dropped after ' + c.duration_sec + ' seconds' : 'the call did not connect (' + c.ended_reason + ')';\nconst officeHtml = '<p><b>Missed call</b> from <a href=\"tel:' + esc(c.phone) + '\">' + esc(c.phone) + '</a>' + (name ? ' (' + esc(name) + ')' : '') + ': ' + esc(why) + '.</p>'\n  + (upcoming ? '<p>Has an upcoming inspection: ' + esc(upcoming.appointment_id) + ' on ' + esc(DateTime.fromISO(String(upcoming.slot_start), { setZone: true }).setZone(TZ).toFormat('ccc, LLL d, h:mm a')) + '. They may want to reschedule.</p>' : '')\n  + (lead ? '<p>Lead ' + esc(lead.lead_id) + ', status ' + esc(lead.status) + (lead.dnc === true ? ', <b>DNC</b>' : '') + '.</p>' : '<p>Not in Leads yet.</p>')\n  + (c.summary ? '<p>Call summary: ' + esc(c.summary) + '</p>' : '')\n  + '<p><b>Please call back</b> (8 AM to 9 PM their time). ' + (canEmail ? 'The caller was also emailed.' : 'No email on file, so only a call back reaches them.') + '</p>';\nconst book = upcoming ? SITE + '/book.html?appt=' + encodeURIComponent(upcoming.appointment_id) : SITE + '/book.html';\nconst custHtml = '<p>Hi ' + first + ',</p><p>Sorry we missed your call to ABC Foundation Repair just now. We will call you back shortly.</p>'\n  + (upcoming ? '<p>If you were calling about your inspection, you can <a href=\"' + book + '\">change the time here</a>.</p>' : '<p>Prefer not to wait? <a href=\"' + book + '\">Book your free foundation inspection online</a>, or call us at ' + OFFICE_PHONE + '.</p>')\n  + '<p>ABC Foundation Repair</p>';\nreturn [{ json: {\n  phone: c.phone, office_email: OFFICE_EMAIL,\n  office_subject: 'Missed call: ' + c.phone + (name ? ' (' + name + ')' : '') + ' - please call back',\n  office_html: officeHtml,\n  cust_email: canEmail ? email : '', cust_subject: 'Sorry we missed your call', cust_html: custHtml\n} }];"
+      }
+    },
+    {
+      "id": "6b7ca9fa-2008-46d9-a4a0-e8a4a4f131ac",
+      "name": "Email Office Call Back",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.office_email }}",
+        "subject": "={{ $json.office_subject }}",
+        "emailType": "html",
+        "message": "={{ $json.office_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Office Bot"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "822eff40-b896-45dd-aa16-64795a1aaac5",
+      "name": "Caller Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1500,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Missed?').first().json.cust_email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d9cd62ff-dce9-4432-b2e7-6f648431277c",
+      "name": "Email Caller",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1700,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Missed?').first().json.cust_email }}",
+        "subject": "={{ $('Missed?').first().json.cust_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Missed?').first().json.cust_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "8dde9261-e6ba-41ec-8a46-bfa78f57c00b",
+      "name": "No Caller Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        600
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "From Call Log (A5)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Call": {
+      "main": [
+        [
+          {
+            "node": "Find Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Missed Call Test": {
+      "main": [
+        [
+          {
+            "node": "Normalize Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lead": {
+      "main": [
+        [
+          {
+            "node": "Find Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appointments": {
+      "main": [
+        [
+          {
+            "node": "Office Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Inbox": {
+      "main": [
+        [
+          {
+            "node": "Missed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Missed?": {
+      "main": [
+        [
+          {
+            "node": "Email Office Call Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Office Call Back": {
+      "main": [
+        [
+          {
+            "node": "Caller Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caller Email?": {
+      "main": [
+        [
+          {
+            "node": "Email Caller",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Caller Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

@@ -1,0 +1,328 @@
+{
+  "name": "[D2] Inspector On The Way",
+  "nodes": [
+    {
+      "id": "4a4e5714-0864-44c5-bda2-458acf798246",
+      "name": "Sticky Note 4a4e5714",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        640
+      ],
+      "parameters": {
+        "content": "## [D2] Inspector On The Way (email, no Twilio)\nThe D1 route email has two links per stop: On my way (ETA from the drive estimate) and Arrived. Each opens GET abc/on-the-way?appt=&k=&s=on_the_way|arrived&eta=\nKey = the appointment's Calendar event id. Only today's Booked/Rescheduled inspections; the same step is not re-sent within 10 minutes.\nEmails the customer with a track.html status link (test appointments go to the office inbox). No customer email: the office is asked to call.\nSMS: add later with Twilio or WhatsApp.",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "b15cdd04-f7b5-4fdd-80ac-684d667593fc",
+      "name": "On The Way Link",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "abc/on-the-way",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "690c1a35-2964-45f6-ab81-96fcb47383dd",
+      "name": "Find Appointment",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.query.appt || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6b6af8d2-1a38-4291-9575-d89bac68c788",
+      "name": "Office Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "502057a6-6a0e-4ea4-aadb-774febfd55f4",
+      "name": "Check Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The link key is the appointment's Google Calendar event id: only the office and the inspector's route email have it.\nconst TZ = 'America/Chicago';\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation';\nconst OFFICE_EMAIL = $('Office Inbox').first().json.emailAddress;\nconst q = $('On The Way Link').first().json.query || {};\nconst bad = m => [{ json: { ok: false, reply: 'Not sent: ' + m } }];\nconst r = $('Find Appointment').all().map(i => i.json).find(x => x && x.appointment_id === String(q.appt || ''));\nif (!r || !r.calendar_event_id || String(q.k || '') !== String(r.calendar_event_id)) return bad('this link is not valid.');\nif (!['Booked', 'Rescheduled'].includes(r.status)) return bad('appointment ' + r.appointment_id + ' is ' + r.status + '.');\nconst s = String(q.s || 'on_the_way');\nif (!['on_the_way', 'arrived'].includes(s)) return bad('unknown step.');\nconst now = DateTime.now().setZone(TZ);\nconst slot = DateTime.fromISO(String(r.slot_start), { setZone: true }).setZone(TZ);\nif (!slot.isValid || slot.toISODate() !== now.toISODate()) return bad('this inspection is on ' + (slot.isValid ? slot.toFormat('ccc, LLL d') : 'another day') + ', not today.');\nconst last = DateTime.fromISO(String((s === 'arrived' ? r.arrived_at : r.on_the_way_at) || ''), { setZone: true });\nif (last.isValid && now.diff(last, 'minutes').minutes < 10) return bad('the customer was already told ' + Math.round(now.diff(last, 'minutes').minutes) + ' min ago.');\nconst eta = Math.min(120, Math.max(5, Math.round(Number(q.eta) || 20)));\nconst inspector = String(q.name || 'Your inspector').replace(/[^A-Za-z .'-]/g, '').slice(0, 30) || 'Your inspector';\nconst esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst track = SITE + '/track.html?name=' + encodeURIComponent(inspector) + '&eta=' + eta + '&status=' + s + '&appt=' + encodeURIComponent(r.appointment_id);\nconst isTest = /test/i.test(String(r.source || ''));\nlet to = String(r.confirmation_sent_to || '').trim();\nif (/@example\\.(com|org|net)$/i.test(to)) to = isTest ? OFFICE_EMAIL : '';\nconst first = esc(String(r.name || 'there').split(' ')[0]);\nconst html = s === 'on_the_way'\n  ? '<p>Hi ' + first + ',</p><p><b>' + esc(inspector) + ' is on the way</b> to ' + esc(r.address) + ' and should arrive in about <b>' + eta + ' minutes</b>.</p>'\n    + '<p>Please unlock gates, secure pets and clear access to the garage or crawl space. <a href=\"' + track + '\">See the status</a>.</p><p>ABC Foundation Repair</p>'\n  : '<p>Hi ' + first + ',</p><p><b>' + esc(inspector) + ' has arrived</b> for your free foundation inspection. <a href=\"' + track + '\">See the status</a>.</p><p>ABC Foundation Repair</p>';\nconst subject = s === 'on_the_way' ? inspector + ' is on the way (about ' + eta + ' min)' : inspector + ' has arrived';\nconst reply = to\n  ? 'Sent. ' + (r.name || 'The customer') + ' was emailed: ' + subject + '.'\n  : 'No customer email on file. Please call ' + (r.name || 'the customer') + ' at ' + r.phone + '. The office was emailed.';\nreturn [{ json: { ok: true, appointment_id: r.appointment_id, s, at: now.toISO({ suppressMilliseconds: true }),\n  to: to || OFFICE_EMAIL, subject: to ? subject : 'Call ' + (r.name || 'customer') + ' at ' + r.phone + ': ' + subject,\n  html: to ? html : '<p>No email for appointment ' + esc(r.appointment_id) + '. Please call ' + esc(r.name) + ' at ' + esc(r.phone) + ' and tell them: ' + esc(subject) + '.</p>',\n  reply } }];"
+      }
+    },
+    {
+      "id": "befd9ac1-8e71-4b0e-a233-92529a768793",
+      "name": "Link OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "43275245-1ee5-420c-b0a9-10038459fa11",
+      "name": "Save Status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "appointment_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Link').first().json.appointment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "inspector_status": "={{ $('Check Link').first().json.s }}",
+            "on_the_way_at": "={{ $('Check Link').first().json.s === 'on_the_way' ? $('Check Link').first().json.at : $('Find Appointment').first().json.on_the_way_at }}",
+            "arrived_at": "={{ $('Check Link').first().json.s === 'arrived' ? $('Check Link').first().json.at : $('Find Appointment').first().json.arrived_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "a66741c2-f899-4560-a6b6-c382d48bd25c",
+      "name": "Email Customer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Link').first().json.to }}",
+        "subject": "={{ $('Check Link').first().json.subject }}",
+        "emailType": "html",
+        "message": "={{ $('Check Link').first().json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "554ee45b-0cd1-4334-bac3-547d525247c5",
+      "name": "Reply Inspector",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1500,
+        450
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Check Link').first().json.reply }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "bcffd2e1-9ada-4ee6-b979-1d2aac020462",
+      "name": "Reply Not Sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.reply }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "On The Way Link": {
+      "main": [
+        [
+          {
+            "node": "Find Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appointment": {
+      "main": [
+        [
+          {
+            "node": "Office Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Inbox": {
+      "main": [
+        [
+          {
+            "node": "Check Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Link": {
+      "main": [
+        [
+          {
+            "node": "Link OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Not Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Status": {
+      "main": [
+        [
+          {
+            "node": "Email Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Customer": {
+      "main": [
+        [
+          {
+            "node": "Reply Inspector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

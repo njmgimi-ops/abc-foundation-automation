@@ -85,7 +85,7 @@ p{margin:0}
 .ring circle{fill:none;stroke-width:10}
 .ring .bg{stroke:var(--line)}
 .ring .fg{stroke:var(--pier);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;
-  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 19 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
+  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 23 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
 @keyframes fill{from{stroke-dashoffset:251.3}}
 .ring text{fill:var(--ink);font:800 22px var(--f-display);text-anchor:middle}
 .ring .small{font:500 9px var(--f-mono);fill:var(--muted)}
@@ -219,16 +219,16 @@ footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
     <p class="eyebrow">Study guide · ABC Foundation Repair · Dallas, TX</p>
     <h1>Ek foundation company ka <em>poora system</em>, ek naqshe par</h1>
     <p class="lead">Yeh page samjhata hai ke humne kya banaya, har automation ka maqsad kya hai, wo customer aur company ki kaise madad karti hai, aur kya baqi hai. Aakhir mein ek kahani hai jo sab ko jor kar dikhati hai.</p>
-    <div class="ring-card" role="img" aria-label="23 mein se 19 automations ban chuki hain">
+    <div class="ring-card" role="img" aria-label="23 mein se 23 automations ban chuki hain">
       <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="bg" cx="50" cy="50" r="40"/>
         <circle class="fg" cx="50" cy="50" r="40"/>
-        <text x="50" y="52"><tspan id="count-up">19</tspan>/23</text>
+        <text x="50" y="52"><tspan id="count-up">23</tspan>/23</text>
         <text class="small" x="50" y="66">automations</text>
       </svg>
       <div class="legend">
-        <span><i class="dot" style="background:var(--ok)"></i><b>19 ban chuki</b> (kuch abhi sirf email par)</span>
-        <span><i class="dot" style="background:var(--todo)"></i><b>4 baqi</b>: sab ko Twilio chahiye</span>
+        <span><i class="dot" style="background:var(--ok)"></i><b>23 ban chuki</b> (kuch abhi sirf email par)</span>
+        <span><i class="dot" style="background:var(--todo)"></i><b>0 baqi</b>: 4 abhi email/dry-run par, Twilio par SMS aur asli calls</span>
       </div>
     </div>
     <div class="stats">
@@ -359,16 +359,16 @@ footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
 <section id="next"><div class="wrap">
   <div class="head">
     <p class="eyebrow">5 · Aage kya</p>
-    <h2>Baqi 4 automations, sab Twilio ke saath</h2>
+    <h2>Saari 23 ban gayi; ab sirf upgrade</h2>
   </div>
   <div class="lanes">
     <div class="lane">
-      <h3><i class="dot" style="background:var(--todo)"></i>Twilio chahiye (4)</h3>
-      <ul><li><b>A5</b> Purane leads ko AI calls</li><li><b>B1</b> Missed call text-back</li><li><b>B2</b> SMS/WhatsApp nurture</li><li><b>D2</b> "Inspector on the way" SMS</li></ul>
+      <h3><i class="dot" style="background:var(--todo)"></i>Twilio ya WhatsApp aane par</h3>
+      <ul><li><b>A5</b> dry-run se asli AI calls (Vapi mein imported number)</li><li><b>B1</b> missed call par SMS bhi</li><li><b>B2</b> nurture mein SMS/WhatsApp</li><li><b>D2</b> on-the-way SMS</li></ul>
       <p class="why">Twilio ke baad B3, B4, E1, E2, E4, A6 mein SMS bhi jurega, aur A4 ki outbound AI call chalegi.</p>
     </div>
   </div>
-  <p class="lead" style="margin-top:16px">Saath mein: Ava ka phone test (address read-back aur owner sawal), phir demo videos aur portfolio links (workflows export ho chuke: n8n/ folder) links.</p>
+  <p class="lead" style="margin-top:16px">Saath mein: Ava ka phone test (address read-back aur owner sawal), phir demo videos aur portfolio links (workflows export ho chuke: n8n/ folder).</p>
 </div></section>
 
 <!-- ================= STORY ================= -->
@@ -400,10 +400,10 @@ const A = [
  {id:"A2",s:"lead",st:"done",t:"Lead qualification + score",kya:"Har call ke baad Ava ka structured data (ZIP, owner, symptoms, timeline) se Hot / Warm / Cold score.",kyun:"Sales wale pehle garam leads ko call karein; DFW se bahar wale Cold.",tools:["Vapi","n8n","Calls table"]},
  {id:"A3",s:"book",st:"done",t:"Direct inspection booking",kya:"Ava khali slot dekh kar booking karti hai; Calendar event + confirmation email + photo upload ka link.",kyun:"Customer ko kisi insan ka intezar nahi; office ka calendar khud bharta hai.",tools:["Vapi","n8n","Calendar","Gmail"]},
  {id:"A4",s:"lead",st:"part",t:"Speed-to-lead",kya:"Website form → Leads table; DFW ZIP aur consent check; baad mein 60 second mein AI call.",kyun:"Jo company pehle call karti hai, aksar wohi kaam le jaati hai.",tools:["Website","n8n","Leads"],note:"Form + checks ban gaye. Outbound AI call Twilio ke baad."},
- {id:"A5",s:"after",st:"todo",t:"Purane leads ki reactivation calls",kya:"Jo leads book nahi hue the, unhein mahine mein ek baar AI call (sirf ijazat walon ko).",kyun:"Purana database muft ka sona hai; kai log baad mein tayyar ho jaate hain.",tools:["Vapi","Twilio","n8n"],need:"Twilio number + Vapi credits"},
+ {id:"A5",s:"after",st:"part",t:"Purane leads ki reactivation calls",kya:"Mahine ki 1 tareekh: purane leads mein se sirf ijazat wale, DNC nahi, booked nahi, 8am-9pm unke waqt ke mutabiq; office ko list (dry-run).",kyun:"Purana database muft ka sona hai; rules pehle se pakke.",tools:["n8n","Leads","Gmail"],note:"Dry-run: free Vapi number sirf inbound. Imported number aate hi asli calls."},
  {id:"A6",s:"lead",st:"part",t:"Emergency triage",kya:"Emergency form → on-call manager ko foran email + 'I'm on it' button; 5 minute mein jawab na aaye to backup ko. Gas ka zikr ho to 911 ki hidayat.",kyun:"Asli emergency booking slot ka intezar nahi kar sakti.",tools:["n8n","Incidents","Gmail","Vapi transfer"],note:"Ava phone par seedha transfer karti hai. SMS/call paging Twilio ke baad."},
- {id:"B1",s:"lead",st:"todo",t:"Missed call text-back",kya:"Office ki call miss ho to caller ko foran SMS: 'Sorry, abhi book karein…'",kyun:"Missed call ko 1 minute mein text karne se customer wapas aata hai.",tools:["Twilio","n8n"],need:"Twilio"},
- {id:"B2",s:"sale",st:"todo",t:"Multi-channel nurture",kya:"Book na karne wale leads ko kuch din tak SMS, email, WhatsApp se yaad dehani.",kyun:"Pehli baat cheet mein 'abhi nahi' ka matlab 'kabhi nahi' nahi hota.",tools:["Twilio","Gmail","n8n"],need:"Twilio (email wala hissa abhi ho sakta hai)"},
+ {id:"B1",s:"lead",st:"part",t:"Missed call follow-up",kya:"Ava ki jo call 20 second se pehle kate ya connect na ho: office ko call-back email, caller ko sorry + booking link email.",kyun:"Missed call ka foran jawab customer wapas lata hai.",tools:["n8n","Calls","Gmail"],note:"SMS text-back Twilio ke baad."},
+ {id:"B2",s:"sale",st:"part",t:"Lead nurture",kya:"Book na karne wale leads ko din 1, 3, 7 par 3 emails (clay, 5 nishaniyan, aakhri note); booking, DNC ya Stop link par band.",kyun:"Pehli baat cheet mein abhi nahi ka matlab kabhi nahi nahi hota.",tools:["n8n","Leads","Gmail"],note:"SMS/WhatsApp Twilio ya Meta ke baad."},
  {id:"B3",s:"book",st:"part",t:"Reminder + reschedule",kya:"Inspection se 24 ghante pehle email; customer book.html se khud time badal sakta hai (phone se tasdeeq).",kyun:"No-show kam, office ki phone calls kam.",tools:["n8n","Calendar","Gmail"],note:"SMS reminder Twilio ke baad."},
  {id:"B4",s:"sale",st:"part",t:"Proposal follow-up",kya:"Proposal sign na ho to din 2, 5, 10 par emails; 'Stop reminders' ka link; din 5 par estimator ko call ka task.",kyun:"Zyada tar deals follow-up se band hoti hain, pehli meeting se nahi.",tools:["n8n","Proposals","Gmail"],note:"Email-only; SMS aur AI call Twilio ke baad."},
  {id:"B5",s:"sale",st:"done",t:"Financing follow-up",kya:"Proposal page par 'Ask about financing' → lender ka link email + estimator ko call task + lead par tag.",kyun:"Qeemat sab se bari rukawat hai; financing se 'na' 'haan' ban jaata hai.",tools:["n8n","Proposals","Gmail"],note:"Rate ya approval kabhi nahi batate."},
@@ -412,7 +412,7 @@ const A = [
  {id:"C3",s:"sale",st:"done",t:"On-site proposal",kya:"Inspector form bharta hai (piers × qeemat, drainage, deposit %) → homeowner ko private proposal page ka link.",kyun:"Proposal usi din, kitchen table par; customer ki garmi thandi nahi hoti.",tools:["n8n Form","Proposals","Gmail"]},
  {id:"C4",s:"sale",st:"done",t:"E-signature + deposit",kya:"Proposal page par customer apna naam likh kar sign karta hai (owner + e-sign tick); signed agreement PDF Drive mein aur email par. Office deposit form bharta hai to proposal Sold, job banti hai aur D3 (permit + 811) khud shuru.",kyun:"Kaagaz aur intezar khatam; sign se job tak koi kaam haath se nahi.",tools:["n8n","Proposals","Drive PDF","Gmail"],note:"DocuSeal/Stripe ke baghair. Card payment baad mein client ke Stripe/Square se."},
  {id:"D1",s:"field",st:"done",t:"Inspector routing",kya:"Shaam 6 baje kal ki inspections waqt ki tarteeb mein: har stop ka faasla aur drive time, mitti/flood ki tayyari, photos ka link aur poore din ka Google Maps route; waqt kam ho to warning.",kyun:"Inspector din shuru hone se pehle sab jaanta hai; tight slots pehle pakre jaate hain.",tools:["n8n","Appointments","Gmail","Maps link"],note:"Abhi ek inspector; zyada inspectors aur asli drive times baad mein."},
- {id:"D2",s:"field",st:"todo",t:"'Inspector on the way' SMS",kya:"Inspector button dabata hai → customer ko SMS: 'Mike 20 minute mein pohanch rahe hain' + tracking link.",kyun:"Customer ghar par tayyar; 'kab aayenge?' wali calls khatam.",tools:["Twilio","n8n","track.html"],need:"Twilio"},
+ {id:"D2",s:"field",st:"part",t:"Inspector on the way",kya:"D1 route email mein har stop par On my way / Arrived link: customer ko email + track.html link.",kyun:"Customer ghar par tayyar; kab aayenge wali calls khatam.",tools:["n8n","Appointments","Gmail","track.html"],note:"SMS Twilio ke baad."},
  {id:"D3",s:"field",st:"done",t:"Permit + 811 requests",kya:"Job Sold hote hi permit coordinator ko email: 811 ticket kab kholna hai (khudai se 2 se 14 din pehle, weekend/chutti nahi ginti), city permit ka kaam. Office job page par ticket, utilities aur permit number save karta hai; teeno ho jayein to job Ready to schedule.",kyun:"Khudai se pehle 811 qanoonan zaroori; system bhoolne nahi deta aur har subah yaad dilata hai.",tools:["n8n","Jobs","Gmail","Job page"],note:"Texas811 ka koi free API nahi; ticket haath se kholna hai, system waqt ka hisaab rakhta hai."},
  {id:"D4",s:"field",st:"done",t:"Crew + material alerts",kya:"D3 ke Ready to schedule ke baad job page par crew ki tareekh: Calendar booking, piers ke hisaab se samaan ki list, supplier ko PO email, crew lead aur customer ko email; ek din pehle 4 baje crew ko yaad dehani.",kyun:"Crew aur samaan ek saath pohanchte hain; din zaya nahi hota.",tools:["n8n","Jobs","Calendar","Gmail"],note:"Slack aur SMS ki jagah email (naya account nahi). Samaan ke hisaab andaze hain."},
  {id:"E1",s:"after",st:"part",t:"Invoice + payment reminders",kya:"Job Completed → agli subah balance ka invoice (total − deposit) + invoice page; din 3, 7, 14 reminders; din 14 par office ko call task.",kyun:"Invoice der se jaaye to paisa der se aata hai; reminders khud jaate hain.",tools:["n8n","Invoices","Gmail"],note:"Card payment Stripe (C4) ke baad; SMS Twilio ke baad."},
@@ -513,7 +513,7 @@ const CH2 = [
   {w:"Hafta 2",h:"Insan wali ghaltiyan",p:"Phone test mein speech-to-text ne '412 Elm' ko '41 ERM' suna. Hal: booking se pehle address digit by digit read-back, owner ka sawal, email spell. Ek ek qadam per turn.",tag:"Ava prompt"},
   {w:"Hafta 2–3",h:"Paisa aur kaagaz",p:"Reminders, reschedule, photos, proposal page, follow-ups, reviews. Har workflow: banao → curl se test → browser test → publish → TASKS.md mein likho.",tag:"T10–T17"},
   {w:"Hafta 3",h:"Rukawatein jo sikhati hain",p:"Vapi MCP sirf OAuth se chala. n8n SDK helper functions nahi maanta. Drive credential ko HTTP node ki ijazat chahiye thi. Har rukawat TASKS mein note hui.",tag:"Lessons"},
-  {w:"Ab",h:"19 pier lag gaye",p:"23 mein se 19 automations live. Baqi 4 Twilio ke saath. Workflows export ho chuke; phir demo video, portfolio.",tag:"Roadmap"}
+  {w:"Ab",h:"23 pier lag gaye",p:"23 mein se 23 automations live (A5 dry-run, B1/B2/D2 email). Twilio ya WhatsApp par SMS aur asli calls; phir demo video, portfolio.",tag:"Roadmap"}
 ];
 const chap = (id, arr) => document.getElementById(id).innerHTML = arr.map(c =>
   `<div class="chapter"><div class="when">${c.w}</div><div><h3>${c.h}</h3><p>${c.p}</p><span class="tag">${c.tag}</span></div></div>`).join("");
@@ -523,7 +523,7 @@ chap("ch1", CH1); chap("ch2", CH2);
 (() => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const el = document.getElementById("count-up"); let v = 0;
-  const tick = () => { v++; el.textContent = v; if (v < 19) setTimeout(tick, 90); };
+  const tick = () => { v++; el.textContent = v; if (v < 23) setTimeout(tick, 90); };
   el.textContent = "0"; setTimeout(tick, 350);
 })();
 </script>

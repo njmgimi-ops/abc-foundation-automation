@@ -72,17 +72,17 @@ window.ABC_AUTOMATIONS = [
   {
     id: "A5", cat: "AI Voice Agents", title: "Old Database Reactivation Calls", phase: 4, level: "Advanced",
     problem: "Hundreds of past estimates and old leads sit unused in a spreadsheet.",
-    trigger: "Manual run or Schedule Trigger (e.g. 1st of the month)",
+    trigger: "Schedule 1st of the month 10 AM, or POST abc/reactivation-preview",
     flow: [
-      "Sheets: read 'Leads' where status in (Estimate Sent, Lost) AND last_contact > 180 days AND consent_ai_call = true AND dnc = false",
-      "Loop Over Items (batch of 20) → Vapi Campaign or POST /call per lead",
-      "Assistant opens with context (\"we inspected your home in March…\")",
-      "end-of-call-report → update status, book if interested, mark DNC on opt-out"
+      "Read Leads, Appointments and Calls",
+      "Keep only: consent_ai_call = true, not DNC, US number, not booked, no call in 30 days, lead older than 180 days",
+      "8 AM to 9 PM in the recipient's time zone (area code), batch of 20; the rest is queued",
+      "DRY RUN for now: office gets the call list. Free Vapi numbers are inbound only; with an imported number, POST api.vapi.ai/call per lead"
     ],
-    vapi: "Vapi Campaigns (create-campaign skill) or batched POST /call",
-    tools: ["n8n", "Vapi", "Google Sheets"],
-    webhook: "labEvent",
-    sample: { event: "reactivation.run", filter: { statuses: ["Estimate Sent", "Lost"], olderThanDays: 180 }, batchSize: 20 }
+    vapi: "Batched POST /call once an outbound number is imported",
+    tools: ["n8n", "Data tables", "Gmail", "Vapi (later)"],
+    webhook: "reactivationPreview",
+    sample: { olderThanDays: 7, includeTest: true, batchSize: 3 }
   },
   {
     id: "A6", cat: "AI Voice Agents", title: "Emergency Triage & Call Routing", phase: 3, level: "Intermediate",
@@ -104,32 +104,32 @@ window.ABC_AUTOMATIONS = [
   {
     id: "B1", cat: "Communication & Follow-up", title: "Missed Call Text-Back", phase: 1, level: "Beginner",
     problem: "When the office line rings out, the caller gets nothing back.",
-    trigger: "Twilio call status callback with CallStatus = no-answer / busy (office line), or a Vapi call that ended unanswered",
+    trigger: "After every Vapi call ([A5] call log runs [B1]); test: POST abc/missed-call",
     flow: [
-      "Webhook ← Twilio status callback (form-encoded)",
-      "IF CallStatus in [no-answer, busy, failed]",
-      "Twilio node → SMS: 'Sorry we missed you — reply here or book: <link>'",
-      "Sheets: log missed call. Optional: wait 2 min, then an AI callback (A4)"
+      "Missed = inbound call under 20 seconds, or no-answer / busy / silence time-out / error",
+      "Look up the caller in Leads and Appointments (upcoming inspection?)",
+      "Email the office: call back (lead, inspection, call summary)",
+      "Email the caller (if known, not DNC): sorry we missed you + booking or reschedule link. SMS text-back after Twilio"
     ],
-    vapi: "Optional AI callback",
-    tools: ["Twilio", "n8n", "Google Sheets"],
-    webhook: "labEvent",
-    sample: { event: "twilio.call_status", CallSid: "CA_demo", From: "+12145550155", To: "+12145550142", CallStatus: "no-answer" }
+    vapi: "End-of-call report feeds it",
+    tools: ["n8n", "Data tables", "Gmail"],
+    webhook: "missedCall",
+    sample: { customer_number: "+12145550123", ended_reason: "customer-ended-call", duration_sec: 9, call_type: "inboundPhoneCall" }
   },
   {
     id: "B2", cat: "Communication & Follow-up", title: "Multi-Channel Lead Nurture (SMS, Email, WhatsApp)", phase: 3, level: "Intermediate",
     problem: "Leads that didn't book get one call and are then forgotten.",
-    trigger: "Lead status = Not Booked (from A4/A2)",
+    trigger: "Schedule daily 10:30 AM",
     flow: [
-      "Day 0: SMS 'Here's what Blackland clay does to slabs' + booking link",
-      "Day 2: Email with photos of common signs (doors, cracks, gaps)",
-      "Day 5: WhatsApp template message (needs an approved template outside the 24h window)",
-      "Before each step: re-read the lead. Stop if status = Booked or opted out (STOP)"
+      "Leads that did not book get 3 emails: day 1 (Blackland clay), day 3 (5 signs checklist), day 7 (last note)",
+      "Before each email: skip if booked, DNC, opted out, closed, or no email",
+      "Every email has a Stop link (abc/nurture-stop) that sets nurture_optout",
+      "SMS and WhatsApp steps after Twilio / Meta WhatsApp Cloud API"
     ],
     vapi: "—",
-    tools: ["n8n (Wait nodes or Schedule + Sheets)", "Twilio", "Gmail", "WhatsApp Business Cloud"],
+    tools: ["n8n", "Data tables", "Gmail"],
     webhook: "labEvent",
-    sample: { event: "nurture.start", leadId: "L-1007", phone: "+12145550123", email: "dan@example.com", channels: ["sms", "email", "whatsapp"] }
+    sample: { event: "nurture.start", leadId: "L-1007" }
   },
   {
     id: "B3", cat: "Communication & Follow-up", title: "Appointment Reminders & Rescheduling", phase: 2, level: "Beginner",
@@ -259,16 +259,17 @@ window.ABC_AUTOMATIONS = [
   {
     id: "D2", cat: "Field & Dispatch", title: "\"Inspector On The Way\" Live SMS Tracking", phase: 3, level: "Beginner",
     problem: "'When will they get here?' calls flood the office.",
-    trigger: "Inspector taps 'On my way' (n8n Form/link) → Webhook",
+    trigger: "Inspector taps On my way / Arrived in the D1 route email (GET abc/on-the-way)",
     flow: [
-      "Compute ETA (Routes API) from the inspector's current location",
-      "SMS homeowner: 'Mike is on the way, ETA 25 min' + track.html?name=Mike&eta=25",
-      "On arrival tap → 'Mike has arrived'"
+      "Link key = the appointment's Calendar event id; only today's booked inspections",
+      "ETA from the D1 drive estimate; the same step is not re-sent within 10 minutes",
+      "Email the homeowner: on the way (ETA) or arrived + track.html status link",
+      "No email on file: the office is asked to call. SMS after Twilio"
     ],
     vapi: "—",
-    tools: ["n8n", "Twilio", "Website", "Google Maps (optional)"],
+    tools: ["n8n", "Data tables", "Gmail", "Website"],
     webhook: "labEvent",
-    sample: { event: "inspector.on_the_way", appointmentId: "APT-2041", inspector: "Mike", etaMinutes: 25, phone: "+12145550111" }
+    sample: { event: "inspector.on_the_way", appointmentId: "APT-2041", eta: 25 }
   },
   {
     id: "D3", cat: "Field & Dispatch", title: "Automated Permit & Utility Marking Requests", phase: 5, level: "Advanced",

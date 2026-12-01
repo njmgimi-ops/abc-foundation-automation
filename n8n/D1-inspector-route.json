@@ -2,8 +2,8 @@
   "name": "[D1] Inspector Route",
   "nodes": [
     {
-      "id": "c327754f-e225-4a7e-9e3f-7baa4ea765ee",
-      "name": "Sticky Note c327754f",
+      "id": "554d4c78-7ff5-4b42-9509-3145da0b28e5",
+      "name": "Sticky Note 554d4c78",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -18,7 +18,7 @@
       }
     },
     {
-      "id": "0085c457-aee3-4339-b59e-85c3b4c6e02f",
+      "id": "cf20eba0-d372-4573-8586-198b02c68b6e",
       "name": "Daily 6 PM Dallas",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.3,
@@ -40,7 +40,7 @@
       }
     },
     {
-      "id": "13ce85bd-d440-4b54-b284-0bf69a0134ed",
+      "id": "ae49763e-ab02-42cf-89bc-009c3f832017",
       "name": "Pick Date",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -54,7 +54,7 @@
       }
     },
     {
-      "id": "4142c3e5-b5e0-4ccd-9b37-d3ae232d2843",
+      "id": "5af97240-3342-44b6-9624-e4ec50cb19db",
       "name": "Route Preview",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
@@ -70,7 +70,7 @@
       }
     },
     {
-      "id": "9c07ace5-9723-409b-ad9f-40cd4204cb39",
+      "id": "64cc5aa2-501a-47ff-a717-c7d1831867c9",
       "name": "Get Appointments",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
@@ -92,7 +92,7 @@
       "alwaysOutputData": true
     },
     {
-      "id": "df6cad8d-2d05-478d-9070-37dfa466adf1",
+      "id": "95c4885a-259f-46b3-b3cb-728ad0e78d92",
       "name": "Build Route",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -102,11 +102,11 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Stops are the booked 1-hour slots of that day, in time order (customers chose the times).\n// Distance = straight line x 1.3 road factor; drive time at 30 mph average. Google Maps link has the real route.\nconst TZ = 'America/Chicago';\nconst INSPECTOR_EMAIL = 'test-inbox@example.com'; // test inbox until real inspectors exist\nconst OFFICE = { label: 'ABC office (Dallas)', lat: 32.7767, lon: -96.7970 }; // placeholder start point\nconst SLOT_MIN = 60, ROAD = 1.3, MPH = 30, BUFFER_MIN = 10;\nconst date = $('Pick Date').first().json.route_date;\nconst esc = s => String(s == null ? '' : s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst miles = (a, b) => {\n  const R = 3958.8, r = x => x * Math.PI / 180;\n  const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);\n  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2;\n  return 2 * R * Math.asin(Math.sqrt(h)) * ROAD;\n};\nconst stops = $input.all().map(i => i.json)\n  .filter(r => r && r.appointment_id && ['Booked', 'Rescheduled'].includes(r.status) && r.slot_start)\n  .map(r => ({ r, t: DateTime.fromISO(r.slot_start, { setZone: true }).setZone(TZ) }))\n  .filter(x => x.t.isValid && x.t.toISODate() === date)\n  .sort((a, b) => a.t - b.t);\nif (!stops.length) return [{ json: { has_stops: false, route_date: date, message: 'No inspections on ' + date } }];\n\nlet prev = { ...OFFICE, end: null };\nlet totalMiles = 0, warnings = [], rows = [];\nfor (const [i, s] of stops.entries()) {\n  const r = s.r;\n  const hasGeo = Number.isFinite(Number(r.property_lat)) && Number.isFinite(Number(r.property_lon)) && r.property_lat !== null;\n  const here = hasGeo ? { lat: Number(r.property_lat), lon: Number(r.property_lon) } : null;\n  let leg = '', legMiles = null, driveMin = null;\n  if (here && prev.lat != null) {\n    legMiles = miles(prev, here); driveMin = Math.round(legMiles / MPH * 60);\n    totalMiles += legMiles;\n    leg = Math.round(legMiles) + ' mi, about ' + driveMin + ' min from ' + (i === 0 ? 'the office' : 'stop ' + i);\n    if (prev.end) {\n      const gap = s.t.diff(prev.end, 'minutes').minutes;\n      if (gap < driveMin + BUFFER_MIN) warnings.push('Stop ' + (i + 1) + ' (' + s.t.toFormat('h:mm a') + '): only ' + Math.max(0, Math.round(gap)) + ' min after stop ' + i + ' ends, drive is about ' + driveMin + ' min. Call the customer or move a slot.');\n    }\n  } else if (!here) {\n    leg = 'location unknown (address not matched by C2), check the map link';\n    warnings.push('Stop ' + (i + 1) + ': no coordinates for ' + (r.address || 'this address') + '. Confirm the address with the customer.');\n  }\n  const mapQ = here ? here.lat + ',' + here.lon : (r.address || '');\n  rows.push({\n    n: i + 1, time: s.t.toFormat('h:mm a'), r, leg, map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQ), mapQ\n  });\n  prev = here ? { ...here, end: s.t.plus({ minutes: SLOT_MIN }) } : { lat: null, lon: null, end: s.t.plus({ minutes: SLOT_MIN }) };\n}\n\nconst pts = rows.map(x => x.mapQ).filter(Boolean);\nconst dir = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(OFFICE.lat + ',' + OFFICE.lon)\n  + '&destination=' + encodeURIComponent(pts[pts.length - 1])\n  + (pts.length > 1 ? '&waypoints=' + encodeURIComponent(pts.slice(0, -1).join('|')) : '');\nconst dayLabel = DateTime.fromISO(date, { zone: TZ }).toFormat('cccc, LLLL d');\n\nconst cell = 'style=\"padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top\"';\nconst html = '<p>Route for <b>' + esc(dayLabel) + '</b>: ' + rows.length + ' inspection(s), about ' + Math.round(totalMiles) + ' miles of driving from the office.</p>'\n  + (warnings.length ? '<p style=\"color:#b00\"><b>Check first:</b><br>' + warnings.map(esc).join('<br>') + '</p>' : '')\n  + '<p><a href=\"' + dir + '\">Open the whole day in Google Maps</a> (real drive times)</p>'\n  + '<table style=\"border-collapse:collapse;font-size:14px\"><tr><th ' + cell + '>#</th><th ' + cell + '>Time</th><th ' + cell + '>Customer</th><th ' + cell + '>Property</th><th ' + cell + '>Prep</th></tr>'\n  + rows.map(x => '<tr><td ' + cell + '>' + x.n + '</td><td ' + cell + '><b>' + x.time + '</b></td>'\n    + '<td ' + cell + '>' + esc(x.r.name) + '<br><a href=\"tel:' + esc(x.r.phone) + '\">' + esc(x.r.phone) + '</a><br><small>' + esc(x.r.appointment_id) + '</small></td>'\n    + '<td ' + cell + '><a href=\"' + x.map + '\">' + esc(x.r.address) + '</a><br><small>' + esc(x.leg) + '</small></td>'\n    + '<td ' + cell + '>Soil: ' + esc(x.r.soil_shrink_swell || 'unknown') + (x.r.soil_name ? ' (' + esc(x.r.soil_name) + ')' : '')\n    + '<br>Flood: ' + esc(x.r.flood_zone || 'not checked')\n    + (x.r.media_folder_url ? '<br><a href=\"' + x.r.media_folder_url + '\">Customer photos</a>' : '<br>No photos yet')\n    + (x.r.property_cad_url ? '<br><a href=\"' + x.r.property_cad_url + '\">Year built / sq ft lookup</a>' : '') + '</td></tr>').join('')\n  + '</table><p style=\"color:#666;font-size:12px\">Drive times are estimates (straight line x ' + ROAD + ', ' + MPH + ' mph). Times are Dallas time. Please call each customer before arriving.</p>';\n\nreturn [{ json: {\n  has_stops: true,\n  route_date: date,\n  stops: rows.length,\n  warnings: warnings.length,\n  total_miles: Math.round(totalMiles),\n  send_to: INSPECTOR_EMAIL,\n  subject: 'Tomorrow\\'s route: ' + dayLabel + ' - ' + rows.length + ' inspection(s)' + (warnings.length ? ' - ' + warnings.length + ' to check' : ''),\n  html\n} }];"
+        "jsCode": "// Stops are the booked 1-hour slots of that day, in time order (customers chose the times).\n// Distance = straight line x 1.3 road factor; drive time at 30 mph average. Google Maps link has the real route.\nconst TZ = 'America/Chicago';\nconst INSPECTOR_EMAIL = 'test-inbox@example.com'; // test inbox until real inspectors exist\nconst OFFICE = { label: 'ABC office (Dallas)', lat: 32.7767, lon: -96.7970 }; // placeholder start point\nconst SLOT_MIN = 60, ROAD = 1.3, MPH = 30, BUFFER_MIN = 10;\nconst OTW = 'https://pafekot783.app.n8n.cloud/webhook/abc/on-the-way'; // [D2] status links, key = Calendar event id\nconst date = $('Pick Date').first().json.route_date;\nconst esc = s => String(s == null ? '' : s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst miles = (a, b) => {\n  const R = 3958.8, r = x => x * Math.PI / 180;\n  const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);\n  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2;\n  return 2 * R * Math.asin(Math.sqrt(h)) * ROAD;\n};\nconst stops = $input.all().map(i => i.json)\n  .filter(r => r && r.appointment_id && ['Booked', 'Rescheduled'].includes(r.status) && r.slot_start)\n  .map(r => ({ r, t: DateTime.fromISO(r.slot_start, { setZone: true }).setZone(TZ) }))\n  .filter(x => x.t.isValid && x.t.toISODate() === date)\n  .sort((a, b) => a.t - b.t);\nif (!stops.length) return [{ json: { has_stops: false, route_date: date, message: 'No inspections on ' + date } }];\n\nlet prev = { ...OFFICE, end: null };\nlet totalMiles = 0, warnings = [], rows = [];\nfor (const [i, s] of stops.entries()) {\n  const r = s.r;\n  const hasGeo = Number.isFinite(Number(r.property_lat)) && Number.isFinite(Number(r.property_lon)) && r.property_lat !== null;\n  const here = hasGeo ? { lat: Number(r.property_lat), lon: Number(r.property_lon) } : null;\n  let leg = '', legMiles = null, driveMin = null;\n  if (here && prev.lat != null) {\n    legMiles = miles(prev, here); driveMin = Math.round(legMiles / MPH * 60);\n    totalMiles += legMiles;\n    leg = Math.round(legMiles) + ' mi, about ' + driveMin + ' min from ' + (i === 0 ? 'the office' : 'stop ' + i);\n    if (prev.end) {\n      const gap = s.t.diff(prev.end, 'minutes').minutes;\n      if (gap < driveMin + BUFFER_MIN) warnings.push('Stop ' + (i + 1) + ' (' + s.t.toFormat('h:mm a') + '): only ' + Math.max(0, Math.round(gap)) + ' min after stop ' + i + ' ends, drive is about ' + driveMin + ' min. Call the customer or move a slot.');\n    }\n  } else if (!here) {\n    leg = 'location unknown (address not matched by C2), check the map link';\n    warnings.push('Stop ' + (i + 1) + ': no coordinates for ' + (r.address || 'this address') + '. Confirm the address with the customer.');\n  }\n  const mapQ = here ? here.lat + ',' + here.lon : (r.address || '');\n  rows.push({\n    n: i + 1, time: s.t.toFormat('h:mm a'), r, leg, eta: driveMin ? Math.max(10, Math.ceil(driveMin / 5) * 5) : 20, map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQ), mapQ\n  });\n  prev = here ? { ...here, end: s.t.plus({ minutes: SLOT_MIN }) } : { lat: null, lon: null, end: s.t.plus({ minutes: SLOT_MIN }) };\n}\n\nconst pts = rows.map(x => x.mapQ).filter(Boolean);\nconst dir = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(OFFICE.lat + ',' + OFFICE.lon)\n  + '&destination=' + encodeURIComponent(pts[pts.length - 1])\n  + (pts.length > 1 ? '&waypoints=' + encodeURIComponent(pts.slice(0, -1).join('|')) : '');\nconst dayLabel = DateTime.fromISO(date, { zone: TZ }).toFormat('cccc, LLLL d');\n\nconst cell = 'style=\"padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top\"';\nconst html = '<p>Route for <b>' + esc(dayLabel) + '</b>: ' + rows.length + ' inspection(s), about ' + Math.round(totalMiles) + ' miles of driving from the office.</p>'\n  + (warnings.length ? '<p style=\"color:#b00\"><b>Check first:</b><br>' + warnings.map(esc).join('<br>') + '</p>' : '')\n  + '<p><a href=\"' + dir + '\">Open the whole day in Google Maps</a> (real drive times)</p>'\n  + '<table style=\"border-collapse:collapse;font-size:14px\"><tr><th ' + cell + '>#</th><th ' + cell + '>Time</th><th ' + cell + '>Customer</th><th ' + cell + '>Property</th><th ' + cell + '>Prep</th></tr>'\n  + rows.map(x => '<tr><td ' + cell + '>' + x.n + '</td><td ' + cell + '><b>' + x.time + '</b></td>'\n    + '<td ' + cell + '>' + esc(x.r.name) + '<br><a href=\"tel:' + esc(x.r.phone) + '\">' + esc(x.r.phone) + '</a><br><small>' + esc(x.r.appointment_id) + '</small>'\n    + (x.r.calendar_event_id ? '<br><a href=\"' + OTW + '?appt=' + encodeURIComponent(x.r.appointment_id) + '&k=' + encodeURIComponent(x.r.calendar_event_id) + '&s=on_the_way&eta=' + x.eta + '\">On my way (~' + x.eta + ' min)</a> &middot; <a href=\"' + OTW + '?appt=' + encodeURIComponent(x.r.appointment_id) + '&k=' + encodeURIComponent(x.r.calendar_event_id) + '&s=arrived\">Arrived</a>' : '')\n    + '</td>'\n    + '<td ' + cell + '><a href=\"' + x.map + '\">' + esc(x.r.address) + '</a><br><small>' + esc(x.leg) + '</small></td>'\n    + '<td ' + cell + '>Soil: ' + esc(x.r.soil_shrink_swell || 'unknown') + (x.r.soil_name ? ' (' + esc(x.r.soil_name) + ')' : '')\n    + '<br>Flood: ' + esc(x.r.flood_zone || 'not checked')\n    + (x.r.media_folder_url ? '<br><a href=\"' + x.r.media_folder_url + '\">Customer photos</a>' : '<br>No photos yet')\n    + (x.r.property_cad_url ? '<br><a href=\"' + x.r.property_cad_url + '\">Year built / sq ft lookup</a>' : '') + '</td></tr>').join('')\n  + '</table><p style=\"color:#666;font-size:12px\">Drive times are estimates (straight line x ' + ROAD + ', ' + MPH + ' mph). Times are Dallas time. Please call each customer before arriving. The On my way / Arrived links email the customer.</p>';\n\nreturn [{ json: {\n  has_stops: true,\n  route_date: date,\n  stops: rows.length,\n  warnings: warnings.length,\n  total_miles: Math.round(totalMiles),\n  send_to: INSPECTOR_EMAIL,\n  subject: 'Tomorrow\\'s route: ' + dayLabel + ' - ' + rows.length + ' inspection(s)' + (warnings.length ? ' - ' + warnings.length + ' to check' : ''),\n  html\n} }];"
       }
     },
     {
-      "id": "607bc145-0eb1-4b8d-b89e-a115c41f8409",
+      "id": "db0bbf80-a436-4e1a-b70a-fc789a643bd1",
       "name": "Any Inspections?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -136,7 +136,7 @@
       }
     },
     {
-      "id": "9f5c7cf6-7b55-47ab-a688-ba47a22388cc",
+      "id": "ed52e4d9-1b57-40e1-8fa8-20c839210511",
       "name": "Email Inspector Route",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
@@ -166,7 +166,7 @@
       "maxTries": 2
     },
     {
-      "id": "4ce9c5db-f58b-40cb-895a-39c9b3b1bef7",
+      "id": "b104d0c5-6db6-477d-8f04-223c5e8c2532",
       "name": "No Inspections",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,

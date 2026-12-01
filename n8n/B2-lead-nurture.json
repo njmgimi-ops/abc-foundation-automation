@@ -1,0 +1,487 @@
+{
+  "name": "[B2] Lead Nurture",
+  "nodes": [
+    {
+      "id": "9f7961e6-005c-4e92-9224-21c17a20a630",
+      "name": "Sticky Note 9f7961e6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        800
+      ],
+      "parameters": {
+        "content": "## [B2] Lead Nurture (email now, SMS/WhatsApp later)\nDaily 10:30 AM Dallas: leads that did not book get 3 short emails, on day 1, 3 and 7 after they came in (Blackland clay, 5 signs checklist, last note). Max 40 per run.\nSkips: booked (Appointments by phone), DNC, opted out, closed or lost status, no email, example.com addresses (test leads go to the office inbox).\nEvery email has a Stop link: GET abc/nurture-stop?lead=&k= sets nurture_optout.\nNo prices or financing rates in the emails.",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "7fdc4f0d-f9c1-4d9d-ba6c-22d6d088d54a",
+      "name": "Daily 10:30 AM Dallas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 10,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ddd1cfc9-28f1-4594-8e2e-601046b64045",
+      "name": "Get Leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a93a1a17-dc1b-4d90-943d-0dfd02859eee",
+      "name": "Get Appointments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "453WbEtC7IfBx0Jq"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5dad5e97-1e4c-468e-bd4b-4302ebe500d2",
+      "name": "Office Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a90d480b-43e7-413b-b514-e3957591eca6",
+      "name": "Pick Due Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 3 short emails to leads who did not book: day 1, day 3, day 7 after the lead came in.\n// Stops when they book, opt out, are DNC, or the lead is closed. Test leads go to the office inbox.\nconst TZ = 'America/Chicago';\nconst SITE = 'https://njmgimi-ops.github.io/abc-foundation-automation';\nconst STOP_URL = 'https://pafekot783.app.n8n.cloud/webhook/abc/nurture-stop';\nconst OFFICE_EMAIL = $('Office Inbox').first().json.emailAddress;\nconst STEP_DAYS = [1, 3, 7];\nconst MAX_PER_RUN = 40;\nconst now = DateTime.now().setZone(TZ);\nconst esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst booked = new Set($('Get Appointments').all().map(i => i.json)\n  .filter(a => a && a.phone && ['Booked', 'Rescheduled', 'Completed'].includes(a.status)).map(a => a.phone));\nconst book = SITE + '/book.html';\nconst upload = SITE + '/upload.html';\nconst content = [\n  { subject: 'Still seeing cracks or sticking doors?',\n    body: '<p>Thanks for reaching out to ABC Foundation Repair. Here in Dallas, most homes sit on Blackland clay. It swells when wet and shrinks in dry months, so slabs move a little every year. Small signs now are cheaper to fix than big ones later.</p>'\n      + '<p>Our inspection is <b>free</b> and takes about an hour. <a href=\"' + book + '\">Pick a time that suits you</a>.</p>' },\n  { subject: '5 signs your foundation is moving',\n    body: '<p>Quick checklist you can do in 5 minutes:</p><ol><li>Doors or windows that stick or will not latch</li><li>Diagonal cracks above door frames</li><li>Gaps between the wall and the ceiling or floor</li><li>Floors that slope or feel bouncy</li><li>Stair-step cracks in outside brick</li></ol>'\n      + '<p>Seeing one or more? <a href=\"' + book + '\">Book a free inspection</a>, and you can <a href=\"' + upload + '\">send us photos</a> first.</p>' },\n  { subject: 'Our last note: free inspection still open',\n    body: '<p>We will not keep emailing you. If your foundation is still on your mind, our free inspection is one click away: <a href=\"' + book + '\">book here</a>. The inspector gives you a written estimate on site, with no pressure.</p>'\n      + '<p>Or just reply to this email with a question.</p>' }\n];\nconst out = [];\nfor (const r of $('Get Leads').all().map(i => i.json)) {\n  if (out.length >= MAX_PER_RUN) break;\n  if (!r || !r.lead_id) continue;\n  if (r.dnc === true || r.nurture_optout === true) continue;\n  if (/booked|lost|closed|dnc|not interested/i.test(String(r.status || ''))) continue;\n  if (r.phone && booked.has(r.phone)) continue;\n  const step = Number(r.nurture_step) || 0;\n  if (step >= STEP_DAYS.length) continue;\n  let to = String(r.email || '').trim();\n  if (!to.includes('@')) continue;\n  if (/@example\\.(com|org|net)$/i.test(to)) { if (r.is_test === true) to = OFFICE_EMAIL; else continue; }\n  const created = DateTime.fromISO(String(r.created_at || r.createdAt || ''), { setZone: true });\n  if (!created.isValid) continue;\n  if (now < created.plus({ days: STEP_DAYS[step] })) continue;\n  const last = DateTime.fromISO(String(r.nurture_last_at || ''), { setZone: true });\n  if (last.isValid && now.diff(last, 'hours').hours < 20) continue;\n  const key = String(r.nurture_key || '') || [0, 0, 0, 0].map(() => Math.random().toString(16).slice(2, 10)).join('');\n  const stop = STOP_URL + '?lead=' + encodeURIComponent(r.lead_id) + '&k=' + key;\n  const c = content[step];\n  const first = esc(String(r.name || 'there').split(' ')[0]);\n  const html = '<p>Hi ' + first + ',</p>' + c.body + '<p>ABC Foundation Repair · Dallas, TX</p>'\n    + '<p style=\"color:#888;font-size:12px\">You are getting this because you asked us about foundation repair. <a href=\"' + stop + '\">Stop these emails</a>.'\n    + (r.is_test === true ? ' (Test lead ' + esc(r.lead_id) + ', sent to the office inbox.)' : '') + '</p>';\n  out.push({ json: { lead_id: r.lead_id, to, subject: c.subject, html, step: step + 1, key, at: now.toISO({ suppressMilliseconds: true }) } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "5f06f9e6-7004-44de-9c9b-7625d8d10dba",
+      "name": "Send Nurture Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "9b00db55-16b4-48a7-8705-45623a277353",
+      "name": "Mark Step Sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick Due Emails').item.json.lead_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nurture_step": "={{ $('Pick Due Emails').item.json.step }}",
+            "nurture_last_at": "={{ $('Pick Due Emails').item.json.at }}",
+            "nurture_key": "={{ $('Pick Due Emails').item.json.key }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ca617f51-1019-4d32-b53d-2fb69148f4dd",
+      "name": "Stop Link",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        600
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "abc/nurture-stop",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "fdadb5f8-2292-4e57-9b82-998f8c148ca2",
+      "name": "Find Lead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.query.lead || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "89333eea-5eff-486f-b26b-c9c20bb7ca98",
+      "name": "Check Stop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q = $('Stop Link').first().json.query || {};\nconst r = $input.all().map(i => i.json).find(x => x && x.lead_id === String(q.lead || ''));\nif (!r || !r.nurture_key || String(q.k || '') !== String(r.nurture_key)) return [{ json: { ok: false, reply: 'This link is not valid. To stop emails, use the Stop link in our latest email or call (214) 555-0142.' } }];\nreturn [{ json: { ok: true, lead_id: r.lead_id, reply: 'Done. You will not get more of these emails from ABC Foundation Repair.' } }];"
+      }
+    },
+    {
+      "id": "7db5ae27-5aa3-4436-bd93-bb4b3dfe2d03",
+      "name": "Stop OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f1cc1c13-2411-427e-ab22-18083abdaf18",
+      "name": "Save Opt-out",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nWKbqM6okpWOJfTP"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Stop').first().json.lead_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nurture_optout": true
+          }
+        }
+      }
+    },
+    {
+      "id": "34bf8786-0c53-4b31-96c1-8e7c538cd4a3",
+      "name": "Reply Stopped",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Check Stop').first().json.reply }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ef22a3d2-f3e9-4a76-9d8d-71b334b16ff9",
+      "name": "Reply Bad Link",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        750
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.reply }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Daily 10:30 AM Dallas": {
+      "main": [
+        [
+          {
+            "node": "Get Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Leads": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments": {
+      "main": [
+        [
+          {
+            "node": "Office Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Inbox": {
+      "main": [
+        [
+          {
+            "node": "Pick Due Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Due Emails": {
+      "main": [
+        [
+          {
+            "node": "Send Nurture Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Nurture Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Step Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Link": {
+      "main": [
+        [
+          {
+            "node": "Find Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lead": {
+      "main": [
+        [
+          {
+            "node": "Check Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Stop": {
+      "main": [
+        [
+          {
+            "node": "Stop OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Opt-out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Bad Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Opt-out": {
+      "main": [
+        [
+          {
+            "node": "Reply Stopped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}
