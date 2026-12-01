@@ -11,6 +11,7 @@
     ["emergency.html", "Emergency"],
     ["maintenance.html", "Maintenance Plan"],
     ["roadmap.html", "Automation Blueprint"],
+    ["portfolio.html", "Case Study"],
     ["lab.html", "Automation Lab"]
   ];
 
@@ -37,7 +38,7 @@
         <div class="footer-grid">
           <div><strong>${B.name}</strong><p>${B.city}<br>${B.phoneDisplay}<br>${B.email}</p></div>
           <div><strong>Customers</strong><p><a href="book.html">Book inspection</a><br><a href="upload.html">Upload crack photos</a><br><a href="maintenance.html">Annual maintenance</a></p></div>
-          <div><strong>Portfolio</strong><p><a href="roadmap.html">Automation blueprint</a><br><a href="lab.html">Automation lab</a></p></div>
+          <div><strong>Portfolio</strong><p><a href="portfolio.html">Case study</a><br><a href="roadmap.html">Automation blueprint</a><br><a href="lab.html">Automation lab</a></p></div>
         </div>
         <p class="fine">Practice/demo project. Not a real company. Calls and texts are only made with prior express consent, and you can reply STOP to opt out at any time.</p>`;
     }

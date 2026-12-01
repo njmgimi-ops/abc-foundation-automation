@@ -12,11 +12,14 @@ Fictional homeowner, 555 phone number, one row per table. Everything else in the
 | Jobs | `J-DEMO-1001` | Completed (warranty form works on it) |
 | Invoices | `INV-DEMO-1001`, balance $6,600 | Sent, reminders switched off |
 
-## Links (live site)
+## Links
 
-- Proposal (sign here): `https://njmgimi-ops.github.io/abc-foundation-automation/proposal.html?id=P-DEMO-1001&k=d1e0a7c4b2f94d6e8a15c3b70f9e2d41`
-- Invoice: `https://njmgimi-ops.github.io/abc-foundation-automation/invoice.html?id=INV-DEMO-1001&k=9b3f6a1c5e8d47b2a0c7d4e19f863b05`
-- Office forms: create proposal `https://pafekot783.app.n8n.cloud/form/441ce95e-571f-4649-996a-3397df577c93`, deposit received `https://pafekot783.app.n8n.cloud/form/abc-deposit`, job paid / warranty `https://pafekot783.app.n8n.cloud/form/02060ae2-c622-46dc-b35c-f327ab7d9246`, review request `https://pafekot783.app.n8n.cloud/form/087c1811-f331-46c1-9bc6-ecadd2a92d6c`
+The proposal and invoice links carry a secret key, so they are **not** in this public repo (anyone could sign the demo proposal and trigger emails).
+The owner keeps them in a private note outside the repo. Rebuild one yourself with the row's `token` column:
+
+- `proposal.html?id=P-DEMO-1001&k=<token of the Proposals row>`
+- `invoice.html?id=INV-DEMO-1001&k=<token of the Invoices row>`
+- Office forms (no secret in the URL, for the office only): create proposal `https://pafekot783.app.n8n.cloud/form/441ce95e-571f-4649-996a-3397df577c93`, deposit received `https://pafekot783.app.n8n.cloud/form/abc-deposit`, job paid / warranty `https://pafekot783.app.n8n.cloud/form/02060ae2-c622-46dc-b35c-f327ab7d9246`, review request `https://pafekot783.app.n8n.cloud/form/087c1811-f331-46c1-9bc6-ecadd2a92d6c`
 
 ## A good order for a demo video
 

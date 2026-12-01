@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Case Study: AI Front Office | ABC Foundation Repair</title>
+  <meta name="description" content="An AI front office for a foundation repair company: a voice agent, 23 n8n automations, and a website, from the first call to the Google review.">
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .hero-sub { max-width: 760px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 22px 0 0; }
+    .kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; text-align: center; }
+    .kpi b { display: block; font-size: 1.9rem; color: var(--navy); line-height: 1.1; }
+    .kpi span { color: var(--muted); font-size: .85rem; }
+    .journey { counter-reset: j; display: grid; gap: 12px; margin-top: 18px; }
+    .journey li { list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 14px 56px; position: relative; }
+    .journey li::before { counter-increment: j; content: counter(j); position: absolute; left: 14px; top: 14px; background: var(--navy); color: var(--amber); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; }
+    .journey b { color: var(--navy); }
+    .journey small { display: block; color: var(--muted); margin-top: 2px; }
+    .video { background: #0f1720; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; display: grid; place-items: center; color: #9fb2c8; text-align: center; padding: 14px; }
+    .video iframe { width: 100%; height: 100%; border: 0; }
+    .tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #fff3dc; color: #8a5a00; margin-left: 6px; vertical-align: middle; }
+    table.scope td, table.scope th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: .92rem; }
+  </style>
+</head>
+<body>
+<header id="site-header"></header>
+
+<div class="page-head"><div class="container">
+  <p class="eyebrow">Case study · n8n + Vapi + Claude Code</p>
+  <h1>An AI front office for a foundation repair company</h1>
+  <p class="hero-sub">A voice agent that books inspections, 23 automations that carry the job from the first call to the Google review, and a small website that ties it together.
+  It is a practice build for a fictional Dallas company, made to the standards a real client needs: consent rules, quiet hours, opt-outs, and tests for every step.</p>
+  <div class="btn-row" style="margin-top:14px">
+    <a class="btn btn-primary" href="#videos">Watch the demos</a>
+    <a class="btn btn-outline" href="roadmap.html" style="background:#fff">See all 23 automations</a>
+    <a class="btn btn-outline" id="gh" href="#" target="_blank" rel="noopener" style="background:#fff">Code on GitHub</a>
+  </div>
+</div></div>
+
+<section style="padding-top:28px"><div class="container">
+  <div class="kpis">
+    <div class="kpi"><b>23</b><span>automations built and tested</span></div>
+    <div class="kpi"><b>26</b><span>n8n workflows (exported JSON in the repo)</span></div>
+    <div class="kpi"><b>1</b><span>AI voice agent, "Ava"</span></div>
+    <div class="kpi"><b>0</b><span>paid add-ons: n8n, Vapi, Google only</span></div>
+  </div>
+
+  <h2 style="margin-top:40px">The problem</h2>
+  <div class="grid-3">
+    <div class="card"><h3>Missed leads</h3><p>Homeowners search at night and on weekends. A form that is answered the next day loses the job to the company that picked up the phone.</p></div>
+    <div class="card"><h3>Paperwork gaps</h3><p>Proposals, signatures, deposits, utility tickets, permits, crew and materials live in different places, so jobs slip a day or break a rule.</p></div>
+    <div class="card"><h3>Rules that matter</h3><p>AI calls need consent, texts need STOP, digging needs an 811 ticket, and review requests must go to every customer. A mistake here is a legal problem.</p></div>
+  </div>
+
+  <h2 style="margin-top:40px">The customer journey it automates</h2>
+  <ol class="journey" style="padding:0">
+    <li><b>Lead comes in</b> (website form, phone call, emergency form)<small>Ava answers 24/7, asks the right questions, checks the area, and books a free inspection. Hot, warm and cold leads are scored. Emergencies go to a manager.</small></li>
+    <li><b>Before the visit</b><small>Calendar event and confirmation email, 24-hour reminder, reschedule page, crack-photo upload to Drive, and a property briefing (county, soil shrink-swell, flood zone) from free public data.</small></li>
+    <li><b>Inspection day</b><small>The inspector gets a route email with drive-time warnings and "On my way / Arrived" links that email the customer.</small></li>
+    <li><b>Proposal and contract</b><small>Proposal on a private page, follow-ups that stop when they book, click-to-sign agreement with a PDF, deposit recorded by the office.</small></li>
+    <li><b>Permits and crew</b><small>Texas811 ticket window, utility check, city permit, then crew booking, supplier purchase order and customer date email. Digging is blocked until the checks are done.</small></li>
+    <li><b>After the job</b><small>Invoice and reminders, numbered lifetime warranty PDF, Google review request (the same link for everyone), referral, and the yearly maintenance reminder.</small></li>
+  </ol>
+
+  <h2 id="videos" style="margin-top:40px">Demo videos</h2>
+  <p class="muted">Short screen recordings of the real system, with the emails and the n8n runs shown on screen.</p>
+  <div class="grid-3" id="video-grid"></div>
+
+  <h2 style="margin-top:40px">What is built in</h2>
+  <div class="grid-3">
+    <div class="card"><h3>Compliance</h3><ul class="checks"><li>AI calls only with consent and never to DNC (FCC 24-17 / TCPA)</li><li>Calls only 8 AM to 9 PM in the recipient's time</li><li>Opt-out links and STOP handling</li><li>One review link for every customer</li><li>No financing rates quoted; only the lender can</li></ul></div>
+    <div class="card"><h3>Reliability</h3><ul class="checks"><li>Every workflow tested with real runs, bad input included</li><li>Private links with secret keys, no keys in the code</li><li>Safe retries and no duplicate bookings or emails</li><li>Daily digests for anything that is stuck</li></ul></div>
+    <div class="card"><h3>Stack</h3>
+      <span class="pill">n8n Cloud</span><span class="pill">Vapi voice AI</span><span class="pill">Gmail</span><span class="pill">Google Calendar</span><span class="pill">Google Drive</span><span class="pill">n8n Data tables</span><span class="pill">US Census</span><span class="pill">USDA Soil</span><span class="pill">FEMA flood</span><span class="pill">GitHub Pages</span><span class="pill">Claude Code + MCP</span></div>
+  </div>
+
+  <h2 style="margin-top:40px">What is real, and what a client adds</h2>
+  <div class="card"><table class="scope" style="width:100%;border-collapse:collapse">
+    <tr><th style="width:34%">Area</th><th>In this build</th><th>For production</th></tr>
+    <tr><td>Texts</td><td>Email versions of every SMS flow (reminders, missed call, nurture, on-the-way)<span class="tag">email</span></td><td>Add Twilio (A2P 10DLC registration) or WhatsApp Cloud API; the flows have a clear spot for it</td></tr>
+    <tr><td>Outbound AI calls</td><td>Reactivation list with all consent and hours rules, as a dry run<span class="tag">dry run</span></td><td>Import a Twilio, Telnyx or DIDWW number into Vapi, then place the calls</td></tr>
+    <tr><td>Signature and deposit</td><td>Click-to-sign with a PDF record; the office records the deposit</td><td>Add the client's Stripe or Square account for card payment</td></tr>
+    <tr><td>Data</td><td>n8n Data tables (fast to set up)</td><td>Move to the client's CRM, Sheets or database</td></tr>
+    <tr><td>Contract and warranty text</td><td>Sample wording</td><td>The client's own, reviewed by their lawyer</td></tr>
+  </table></div>
+
+  <h2 style="margin-top:40px">How it was built</h2>
+  <div class="grid-3">
+    <div class="card"><h3>One automation at a time</h3><p>Each one was designed, built, tested with real runs (including wrong keys, duplicates and bad dates), then published, before the next started.</p></div>
+    <div class="card"><h3>Claude Code and MCP</h3><p>The workflows and the voice agent were built through the n8n and Vapi MCP servers, with the code and the exported workflows kept in Git.</p></div>
+    <div class="card"><h3>Proof on the page</h3><p>The site has an "Automation Inspector" that shows the exact JSON each form sends to n8n, and an "Automation Lab" that fires sample events.</p></div>
+  </div>
+
+  <div class="card" style="margin-top:28px; text-align:center">
+    <h3 id="contact-h">Want something like this for your business?</h3>
+    <p id="contact-p" class="muted">An AI front office can start small: a voice agent that books jobs, or just the follow-up and reminders. Every package can grow later.</p>
+    <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" id="contact-btn" href="roadmap.html#packages">See the packages</a></div>
+  </div>
+</div></section>
+<footer id="site-footer"></footer>
+<script src="assets/config.js"></script><script src="assets/app.js"></script>
+<script>
+  /* ===== Edit this block: paste your video links and contact here ===== */
+  const PORTFOLIO = {
+    github: "https://github.com/njmgimi-ops/abc-foundation-automation",
+    contact: { label: "", url: "" },     // e.g. { label: "Message me on Upwork", url: "https://www.upwork.com/freelancers/..." }
+    videos: [                            // youtube: the id after watch?v=  (or loom: the id after /share/)
+      { title: "1. Overview in 2 minutes", note: "The problem and the whole system", youtube: "" },
+      { title: "2. From lead to booked inspection", note: "Website form, Ava's call, calendar, property briefing", youtube: "" },
+      { title: "3. Proposal, signature and deposit", note: "Click-to-sign, PDF, deposit, permits start", youtube: "" },
+      { title: "4. Permits, crew and field day", note: "811 rules, crew and materials, route, on-the-way", youtube: "" },
+      { title: "5. After the job and staying compliant", note: "Warranty, invoice, review, nurture, consent rules", youtube: "" }
+    ]
+  };
+  /* ==================================================================== */
+  const esc = ABC.escapeHtml;
+  document.getElementById("gh").href = PORTFOLIO.github;
+  document.getElementById("video-grid").innerHTML = PORTFOLIO.videos.map(v => {
+    const id = /^[A-Za-z0-9_-]{6,20}$/.test(v.youtube || "") ? v.youtube : "";
+    const body = id ? `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(v.title)}" loading="lazy" allowfullscreen></iframe>`
+      : `<div>▶<br>Video coming soon</div>`;
+    return `<div class="card" style="padding:14px"><div class="video">${body}</div><h3 style="margin:12px 0 2px;font-size:1rem">${esc(v.title)}</h3><p class="muted" style="margin:0">${esc(v.note)}</p></div>`;
+  }).join("");
+  const c = PORTFOLIO.contact;
+  if (c && /^https:\/\//.test(c.url || "")) { const b = document.getElementById("contact-btn"); b.href = c.url; b.textContent = c.label || "Get in touch"; b.target = "_blank"; b.rel = "noopener"; }
+</script>
+</body>
+</html>
