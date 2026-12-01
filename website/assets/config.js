@@ -49,6 +49,7 @@ window.ABC_CONFIG = {
     jobSold:        "abc/job-sold",           // D3 — job sold → permit + 811 tasks
     jobCompliance:  "abc/job-compliance",     // D3 — ops-job.html saves a step (811 / utilities / permit)
     jobComplianceData: "abc/job-compliance-data", // D3 — GET ?job=&k= loads the job for ops-job.html
+    crewSchedule:   "abc/crew-schedule",      // D4 — ops-job.html books the crew + orders materials
     labEvent:       "abc/lab-event"           // Automation Lab — simulated backend events
   }
 };

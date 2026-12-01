@@ -290,15 +290,15 @@ window.ABC_AUTOMATIONS = [
     problem: "Crews show up without enough piers or concrete, and the job slips a day.",
     trigger: "Permits + 811 cleared",
     flow: [
-      "Code node: build the material list from the line items (piers, brackets, foam kits)",
-      "Email the supplier the PO. Slack the warehouse",
-      "Book the crew on the Calendar. SMS the homeowner the job date",
-      "Day-before reminder to the crew lead"
+      "Office picks the crew date on the job page (only after D3 says Ready to schedule): weekday, 2+ business days away, not before the 811 legal start",
+      "Code node: material list from the pier count (tube sections, brackets, shims, concrete; estimate rules)",
+      "Calendar event 8-5 for the crew. Emails: supplier PO (delivery the business day before), crew lead, homeowner job date",
+      "Daily 4 PM: reminder to the crew lead for tomorrow (address, 811 ticket, permit, load list). Slack/SMS swapped for email"
     ],
     vapi: "—",
-    tools: ["n8n", "Gmail", "Slack", "Google Calendar", "Twilio"],
-    webhook: "labEvent",
-    sample: { event: "job.ready_to_schedule", jobId: "J-5502", materials: [{ sku: "PIER-STEEL", qty: 12 }, { sku: "BRACKET", qty: 12 }] }
+    tools: ["n8n", "Data tables", "Gmail", "Google Calendar"],
+    webhook: "crewSchedule",
+    sample: { job: "J-LAB-5502", k: "<ops key from the D3 email>", crewDate: "2026-12-16", crewLead: "Mike", piers: 12 }
   },
 
   /* ───────────── E. POST-JOB & RETENTION ───────────── */

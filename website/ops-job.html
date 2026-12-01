@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body data-no-inspector>
 <header id="site-header"></header>
 <!--
   Automation D3 (office use).
@@ -30,6 +30,24 @@
     <div class="alert alert-amber" style="margin-top:16px">Never dig without a valid Texas811 ticket and marks on site. Texas: notify at least 2 business days (weekends and holidays not counted) before digging.</div>
   </div>
   <div id="forms">
+    <p class="form-msg" id="last-msg" role="status"></p>
+    <div class="card" id="crew-info" hidden>
+      <h3>🚧 Crew booked</h3>
+      <p id="crew-text"></p>
+      <div class="table-wrap"><table><thead><tr><th>SKU</th><th>Item</th><th>Qty</th></tr></thead><tbody id="crew-mat"></tbody></table></div>
+      <p class="note">The crew lead gets a reminder at 4 PM the day before.</p>
+    </div>
+    <form class="card form-card" id="fcrew" hidden>
+      <h3>4. Book the crew (D4)</h3>
+      <p class="muted">Pick a weekday at least 2 business days away and not before the 811 legal start. This books the Calendar, emails the supplier PO, the crew lead and the customer.</p>
+      <div class="row2">
+        <div><label>Crew date</label><input name="crewDate" type="date" required></div>
+        <div><label>Crew lead</label><input name="crewLead" maxlength="60" placeholder="e.g. Mike"></div>
+      </div>
+      <label>Pier count</label><input name="piers" type="number" min="1" max="80" required>
+      <button class="btn btn-primary" type="submit" style="margin-top:10px">Book crew + order materials</button>
+      <div class="form-msg" role="status"></div>
+    </form>
     <form class="card form-card" id="f811">
       <h3>1. Texas811 ticket</h3>
       <p class="muted">Open it at <a href="https://www.texas811.org" target="_blank" rel="noopener">texas811.org</a> or dial 811, then save the ticket number here.</p>
@@ -62,13 +80,15 @@
   const $ = id => document.getElementById(id);
   const esc = s => ABC.escapeHtml(String(s == null ? "" : s));
   const job = ABC.qs("job"), k = ABC.qs("k");
-  const forms = { "811": "f811", utilities: "futilities", permit: "fpermit" };
+  const forms = { "811": "f811", utilities: "futilities", permit: "fpermit", crew: "fcrew" };
+  const dayLabel = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? String(s || "") : d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }); };
 
   function showError(text) { $("jtitle").textContent = "Job not found"; $("jaddr").textContent = text; $("job-body").hidden = true; }
 
   function render(j) {
     $("jid").textContent = "Job " + j.job_id + " · " + (j.status || "");
-    $("jtitle").textContent = j.ready ? "✅ Ready for crew scheduling" : "Permits & 811 for " + (j.name || "this job");
+    $("jtitle").textContent = j.crew_date ? "🚧 Crew booked for " + dayLabel(j.crew_date)
+      : j.ready ? "✅ Ready for crew scheduling" : "Permits & 811 for " + (j.name || "this job");
     $("jaddr").textContent = j.address || "";
     $("state-title").textContent = j.ready ? "All steps done" : "Before crew scheduling";
     $("steps").innerHTML = (j.steps || []).map(s =>
@@ -76,6 +96,15 @@
     $("jmeta").textContent = "Planned dig date: " + (j.planned_dig_date || "not set") + (j.work_done ? " · " + j.work_done : "");
     $("permit-title").textContent = "3. City permit" + (j.city ? " (" + j.city + ")" : "");
     (j.steps || []).forEach(s => { const f = $(forms[s.key]); if (f) f.hidden = s.done || j.ready; });
+    $("fcrew").hidden = !(j.ready && j.status === "Ready to schedule");
+    if ($("fcrew").querySelector("[name=piers]").value === "" && j.piers) $("fcrew").querySelector("[name=piers]").value = j.piers;
+    let mat = null; try { mat = j.materials ? JSON.parse(j.materials) : null; } catch (e) {}
+    $("crew-info").hidden = !j.crew_date;
+    if (j.crew_date) {
+      $("crew-text").textContent = dayLabel(j.crew_date) + ", 8 AM to 5 PM · " + (j.crew_lead || "Crew lead")
+        + (mat ? " · " + mat.po + ", delivery by " + dayLabel(mat.deliver_by) : "");
+      $("crew-mat").innerHTML = ((mat && mat.items) || []).map(m => `<tr><td>${esc(m.sku)}</td><td>${esc(m.name)}</td><td>${Number(m.qty) || 0}</td></tr>`).join("");
+    }
     $("job-body").hidden = false;
   }
 
@@ -94,12 +123,13 @@
       const data = { job, k, step };
       new FormData(form).forEach((v, key) => { if (v !== "") data[key] = v; });
       btn.disabled = true; msg.textContent = "Saving…"; msg.className = "form-msg";
-      const r = await ABC.send("jobCompliance", data);
+      if (step === "crew") delete data.step;
+      const r = await ABC.send(step === "crew" ? "crewSchedule" : "jobCompliance", data);
       btn.disabled = false;
       const d = r && r.data;
       if (d && typeof d === "object") { msg.textContent = (d.ok ? "✅ " : "⚠️ ") + d.message; msg.className = "form-msg " + (d.ok ? "ok" : "err"); }
       else { msg.textContent = "⚠️ Could not save. Try again."; msg.className = "form-msg err"; }
-      if (d && d.ok) setTimeout(load, 600);
+      if (d && d.ok) { $("last-msg").textContent = msg.textContent; $("last-msg").className = "form-msg ok"; setTimeout(load, 600); }
     });
   });
 

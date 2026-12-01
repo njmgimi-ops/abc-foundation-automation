@@ -48,6 +48,8 @@
   /* ---------- Automation Inspector (shows what is sent to n8n) ---------- */
   function renderInspector() {
     if (document.getElementById("inspector")) return;
+    // Private office pages (ops-job.html) opt out: the panel would show their secret link key.
+    if (document.body.hasAttribute("data-no-inspector")) return;
     const el = document.createElement("aside");
     el.id = "inspector";
     el.innerHTML = `
