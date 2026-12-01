@@ -71,3 +71,5 @@ Claude runs them itself: puppeteer-core (scratchpad) driving the installed Edge 
   - [ ] Later: SMS via Twilio or WhatsApp Cloud API (Meta test number), real outbound calls via an imported Vapi number
 - [x] T21 Export (2026-12-01): 21 workflows in `n8n/` (A3…E4 + TOOLS from the re-pointed backup, D1/D3/D4 compiled from the SDK source with @n8n/workflow-sdk 1.4.1 parseWorkflowCode). Test inbox replaced by test-inbox@example.com; webhookIds dropped; no keys. Import notes in n8n/README.md
 - [ ] T22–T23 Demo videos, portfolio links
+
+- [x] Practice data cleanup 2026-12-02: one-off workflow [ZZ] (archived) saved all 8 tables as one JSON in the owner Drive (ABC practice data backup 2026-12-02.json), deleted test Calendar events, moved test Drive files/photo folders to the Drive trash, emptied every table. New demo story (Daniel Kim, 555 numbers): see docs/demo-data.md (L-DEMO-1001, APT-DEMO-1001, demo-call-1001, P-DEMO-1001 unsigned, J-DEMO-1001 Completed, INV-DEMO-1001). Before this the owner own-number leads would have received B2 nurture emails
