@@ -70,6 +70,9 @@ Claude runs them itself: puppeteer-core (scratchpad) driving the installed Edge 
   - [A5] Reactivation Calls (dry run) `ieggHylMa81Am386`: monthly 1st 10 AM or POST abc/reactivation-preview {olderThanDays, includeTest, batchSize}; consent + not DNC + US number + not booked + no call in 30 days + age + 8am-9pm by area code; emails the office the list, places no calls (#114: 3 to call, 9 skipped with reasons)
   - [ ] Later: SMS via Twilio or WhatsApp Cloud API (Meta test number), real outbound calls via an imported Vapi number
 - [x] T21 Export (2026-12-01): 21 workflows in `n8n/` (A3…E4 + TOOLS from the re-pointed backup, D1/D3/D4 compiled from the SDK source with @n8n/workflow-sdk 1.4.1 parseWorkflowCode). Test inbox replaced by test-inbox@example.com; webhookIds dropped; no keys. Import notes in n8n/README.md
-- [ ] T22–T23 Demo videos, portfolio links
+- [x] T22 Video scripts: docs/video-scripts.md (teaser + 5 videos, Screen/Say tables, pre-recording checklist, reset steps)
+- [x] T23 Portfolio page: website/portfolio.html (case study, journey, what is real vs what a client adds, video grid with a PORTFOLIO block at the bottom for YouTube ids and a contact link), added to the nav as Case Study. Demo tokens rotated 2026-12-02 (they had been pushed in docs/demo-data.md); the new links live in D:/claude/private-demo-links.md outside the repo
+- [ ] Owner: record the 5 videos, paste the YouTube ids and a contact link into the PORTFOLIO block of website/portfolio.html
+- [ ] One more Ava phone test (address read-back, ~$0.25)
 
 - [x] Practice data cleanup 2026-12-02: one-off workflow [ZZ] (archived) saved all 8 tables as one JSON in the owner Drive (ABC practice data backup 2026-12-02.json), deleted test Calendar events, moved test Drive files/photo folders to the Drive trash, emptied every table. New demo story (Daniel Kim, 555 numbers): see docs/demo-data.md (L-DEMO-1001, APT-DEMO-1001, demo-call-1001, P-DEMO-1001 unsigned, J-DEMO-1001 Completed, INV-DEMO-1001). Before this the owner own-number leads would have received B2 nurture emails
