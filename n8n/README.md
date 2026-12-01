@@ -1,6 +1,6 @@
 # n8n workflow exports
 
-21 workflows (18 of the 23 automations, plus the shared Vapi tools router), exported 2026-12-01 from the
+22 workflows (19 of the 23 automations, plus the shared Vapi tools router), exported 2026-12-01 from the
 practice instance. Import one in n8n with **Workflows → Import from file**.
 
 | File | Automation | Trigger |
@@ -17,6 +17,7 @@ practice instance. Import one in n8n with **Workflows → Import from file**.
 | `C2-property-data-lookup.json` | C2 Census / USDA soil / FEMA flood lookup | Sub-workflow, POST `abc/property-lookup` |
 | `C3-create-proposal.json` | C3 Create proposal | n8n form |
 | `C3-proposal-page.json` | C3 Proposal page data + actions | GET `abc/proposal-data`, POST `abc/proposal-action` |
+| `C4-sign-and-deposit.json` | C4 Click-to-sign agreement PDF + deposit form → D3 | POST `abc/proposal-sign`, n8n form `/form/abc-deposit` |
 | `D1-inspector-route.json` | D1 Inspector route | Daily 6 PM, POST `abc/route-preview` |
 | `D3-permit-and-811.json` | D3 Permit + Texas811 | POST `abc/job-sold`, GET `abc/job-compliance-data`, POST `abc/job-compliance`, daily 8 AM |
 | `D4-crew-and-materials.json` | D4 Crew + materials | POST `abc/crew-schedule`, daily 4 PM |
@@ -37,12 +38,13 @@ practice instance. Import one in n8n with **Workflows → Import from file**.
 - **Emails** go to `test-inbox@example.com` (the real test inbox was removed for this public repo). Set your own
   addresses in the Code nodes (`COORDINATOR_EMAIL`, `CREW_EMAIL`, `SUPPLIER_EMAIL`, …) and Gmail nodes.
 - The website links point at the GitHub Pages demo; change `SITE` / `OPS_PAGE` in the Code nodes for your own site.
+- C4 reads the office inbox from the Gmail credential at run time (Gmail profile call), so no address is stored.
 - Set each workflow's timezone to `America/Chicago` (the schedules are Dallas time).
 
 ## How these files were made
 
 The n8n Cloud trial has no public API, so the workflows were built and changed through the n8n MCP server.
 A3 … E4 and TOOLS come from the backup taken before the move to the new instance (already re-pointed to the new
-credential and table ids). D1, D3 and D4 are compiled from the same Workflow SDK code that was sent to n8n.
+credential and table ids). C4, D1, D3 and D4 are compiled from the same Workflow SDK code that was sent to n8n.
 Node positions may differ slightly from the n8n canvas. No API keys are stored anywhere: Vapi, Google and Gmail
 access lives in n8n credentials.

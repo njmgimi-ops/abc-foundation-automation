@@ -215,29 +215,29 @@ window.ABC_AUTOMATIONS = [
     trigger: "Inspector submits an on-site form (n8n Form Trigger or a tablet form): line items + photos",
     flow: [
       "Code node: compute totals (piers × unit price, drainage, permit fee)",
-      "DocuSeal API POST /submissions/html (or a template) with the line items prefilled",
-      "Stripe: create a Payment Link for the deposit (e.g. 25%)",
-      "SMS/email the homeowner: proposal.html?id=…&sign=<docuseal>&pay=<stripe>"
+      "Save the proposal (Proposals table) with a private key",
+      "Email the homeowner a private link: proposal.html?id=…&k=… (scope, total, deposit)",
+      "The page loads the proposal from n8n; sign + deposit are handled by C4"
     ],
     vapi: "—",
-    tools: ["n8n Form", "DocuSeal", "Stripe", "Twilio", "Website"],
+    tools: ["n8n Form", "Data tables", "Gmail", "Website"],
     webhook: "proposal",
     sample: { action: "accept", proposalId: "P-3301", name: "Daniel Kim", amount: 8450, deposit: 2112.5 }
   },
   {
     id: "C4", cat: "Pre-Inspection & Sales Ops", title: "E-Signature & Deposit Collection", phase: 4, level: "Advanced",
     problem: "Signed paper contracts get lost, and nobody knows when a deposit has landed.",
-    trigger: "DocuSeal webhook 'submission.completed' + Stripe webhook 'checkout.session.completed'",
+    trigger: "Homeowner signs on the proposal page; office records the deposit on an n8n form",
     flow: [
-      "Webhook ← DocuSeal: mark proposal Signed, store the signed PDF in Drive",
-      "Webhook ← Stripe: mark deposit Paid (verify the Stripe signature)",
-      "When both are true → status Sold → triggers D3 (permits) + D4 (crew & materials)",
-      "Thank-you SMS + email with next steps"
+      "Proposal page sign form: full name + 'I own this property' + e-sign consent → n8n checks the private key and status",
+      "Agreement PDF (Drive temp Doc → PDF) with name, time and IP; saved to Drive, emailed to the homeowner; proposal Signed (B4 follow-ups stop)",
+      "Office 'Deposit received' form: proposal must be Signed and the amount must cover the deposit → status Sold, new job id",
+      "Calls D3 (permit + Texas811) automatically and emails the homeowner a receipt. Card payments: add the client's Stripe/Square later"
     ],
     vapi: "—",
-    tools: ["DocuSeal", "Stripe", "n8n", "Google Drive", "Google Sheets"],
-    webhook: "labEvent",
-    sample: { event: "docuseal.submission.completed", proposalId: "P-3301", signedPdfUrl: "https://example.com/signed.pdf" }
+    tools: ["n8n", "Data tables", "Google Drive (PDF)", "Gmail", "n8n Form"],
+    webhook: "proposalSign",
+    sample: { proposalId: "P-LAB-3301", k: "<private key from the proposal email>", signerName: "Lab Test Owner", isOwner: "true", agree: "true" }
   },
 
   /* ───────────── D. FIELD & DISPATCH ───────────── */
@@ -307,12 +307,12 @@ window.ABC_AUTOMATIONS = [
     problem: "Final invoices go out late and unpaid balances aren't chased.",
     trigger: "Job status = Completed",
     flow: [
-      "Stripe: create the invoice for the balance (total − deposit) and send it",
-      "Schedule daily: unpaid invoices → reminders at day 3, 7 and 14 (SMS + email)",
-      "Stripe webhook invoice.paid → status Paid → triggers E2 + E3"
+      "Next morning: invoice for the balance (total − deposit) with a private invoice page link",
+      "Schedule daily: unpaid invoices → reminders at day 3, 7 and 14 (email now, SMS after Twilio)",
+      "Office marks the final payment (E3 form) → status Paid → warranty certificate. Card payment link: client's Stripe/Square later"
     ],
     vapi: "Optional polite reminder call",
-    tools: ["Stripe", "n8n", "Twilio", "Gmail"],
+    tools: ["n8n", "Data tables", "Gmail", "Website"],
     webhook: "labEvent",
     sample: { event: "job.completed", jobId: "J-5502", total: 8450, depositPaid: 2112.5, email: "dan@example.com" }
   },

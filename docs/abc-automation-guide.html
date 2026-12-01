@@ -85,7 +85,7 @@ p{margin:0}
 .ring circle{fill:none;stroke-width:10}
 .ring .bg{stroke:var(--line)}
 .ring .fg{stroke:var(--pier);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;
-  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 18 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
+  stroke-dasharray:251.3;stroke-dashoffset:calc(251.3 - 251.3 * 19 / 23);animation:fill 1.8s cubic-bezier(.3,.7,.2,1) .3s both}
 @keyframes fill{from{stroke-dashoffset:251.3}}
 .ring text{fill:var(--ink);font:800 22px var(--f-display);text-anchor:middle}
 .ring .small{font:500 9px var(--f-mono);fill:var(--muted)}
@@ -219,16 +219,16 @@ footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
     <p class="eyebrow">Study guide · ABC Foundation Repair · Dallas, TX</p>
     <h1>Ek foundation company ka <em>poora system</em>, ek naqshe par</h1>
     <p class="lead">Yeh page samjhata hai ke humne kya banaya, har automation ka maqsad kya hai, wo customer aur company ki kaise madad karti hai, aur kya baqi hai. Aakhir mein ek kahani hai jo sab ko jor kar dikhati hai.</p>
-    <div class="ring-card" role="img" aria-label="23 mein se 18 automations ban chuki hain">
+    <div class="ring-card" role="img" aria-label="23 mein se 19 automations ban chuki hain">
       <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="bg" cx="50" cy="50" r="40"/>
         <circle class="fg" cx="50" cy="50" r="40"/>
-        <text x="50" y="52"><tspan id="count-up">18</tspan>/23</text>
+        <text x="50" y="52"><tspan id="count-up">19</tspan>/23</text>
         <text class="small" x="50" y="66">automations</text>
       </svg>
       <div class="legend">
-        <span><i class="dot" style="background:var(--ok)"></i><b>18 ban chuki</b> (kuch abhi sirf email par)</span>
-        <span><i class="dot" style="background:var(--todo)"></i><b>5 baqi</b>: sab ko Twilio ya Stripe chahiye, 5 ko Twilio ya Stripe chahiye</span>
+        <span><i class="dot" style="background:var(--ok)"></i><b>19 ban chuki</b> (kuch abhi sirf email par)</span>
+        <span><i class="dot" style="background:var(--todo)"></i><b>4 baqi</b>: sab ko Twilio chahiye</span>
       </div>
     </div>
     <div class="stats">
@@ -359,14 +359,9 @@ footer{padding-block:28px 48px;color:var(--muted);font-size:.84rem}
 <section id="next"><div class="wrap">
   <div class="head">
     <p class="eyebrow">5 · Aage kya</p>
-    <h2>Baqi 5 automations, 2 qatar mein</h2>
+    <h2>Baqi 4 automations, sab Twilio ke saath</h2>
   </div>
   <div class="lanes">
-    <div class="lane">
-      <h3><i class="dot" style="background:var(--pier)"></i>Account chahiye (1)</h3>
-      <ul><li><b>C4</b> E-signature + deposit (DocuSeal + Stripe test mode)</li></ul>
-      <p class="why">Stripe aane se E1 invoice par "Pay by card" ka button bhi lag jayega.</p>
-    </div>
     <div class="lane">
       <h3><i class="dot" style="background:var(--todo)"></i>Twilio chahiye (4)</h3>
       <ul><li><b>A5</b> Purane leads ko AI calls</li><li><b>B1</b> Missed call text-back</li><li><b>B2</b> SMS/WhatsApp nurture</li><li><b>D2</b> "Inspector on the way" SMS</li></ul>
@@ -415,7 +410,7 @@ const A = [
  {id:"C1",s:"book",st:"done",t:"Crack photo upload",kya:"Customer upload.html se darar ki photos bhejta hai → Google Drive folder + inspector ko email.",kyun:"Inspector pehle se jaanta hai kya dekhna hai; site visit chhota aur behtar.",tools:["Website","n8n","Drive"]},
  {id:"C2",s:"book",st:"done",t:"Property data lookup",kya:"Booking hote hi address se lat/lon aur county (Census), mitti ka shrink-swell (USDA) aur FEMA flood zone; Appointments row par save, inspector ko briefing email.",kyun:"Inspector tayyari ke saath jaata hai: Houston Black jaisi phoolne-sikurne wali clay pehle se pata.",tools:["n8n","Census","USDA Soil","FEMA"],note:"Saal aur sq ft ka free API nahi: email mein county appraisal district ka link (manual)."},
  {id:"C3",s:"sale",st:"done",t:"On-site proposal",kya:"Inspector form bharta hai (piers × qeemat, drainage, deposit %) → homeowner ko private proposal page ka link.",kyun:"Proposal usi din, kitchen table par; customer ki garmi thandi nahi hoti.",tools:["n8n Form","Proposals","Gmail"]},
- {id:"C4",s:"sale",st:"todo",t:"E-signature + deposit",kya:"Proposal page se agreement sign (DocuSeal) aur deposit (Stripe) → job Sold.",kyun:"Kaagaz aur check ka intezar khatam.",tools:["DocuSeal","Stripe","n8n"],need:"DocuSeal + Stripe accounts (test mode)"},
+ {id:"C4",s:"sale",st:"done",t:"E-signature + deposit",kya:"Proposal page par customer apna naam likh kar sign karta hai (owner + e-sign tick); signed agreement PDF Drive mein aur email par. Office deposit form bharta hai to proposal Sold, job banti hai aur D3 (permit + 811) khud shuru.",kyun:"Kaagaz aur intezar khatam; sign se job tak koi kaam haath se nahi.",tools:["n8n","Proposals","Drive PDF","Gmail"],note:"DocuSeal/Stripe ke baghair. Card payment baad mein client ke Stripe/Square se."},
  {id:"D1",s:"field",st:"done",t:"Inspector routing",kya:"Shaam 6 baje kal ki inspections waqt ki tarteeb mein: har stop ka faasla aur drive time, mitti/flood ki tayyari, photos ka link aur poore din ka Google Maps route; waqt kam ho to warning.",kyun:"Inspector din shuru hone se pehle sab jaanta hai; tight slots pehle pakre jaate hain.",tools:["n8n","Appointments","Gmail","Maps link"],note:"Abhi ek inspector; zyada inspectors aur asli drive times baad mein."},
  {id:"D2",s:"field",st:"todo",t:"'Inspector on the way' SMS",kya:"Inspector button dabata hai → customer ko SMS: 'Mike 20 minute mein pohanch rahe hain' + tracking link.",kyun:"Customer ghar par tayyar; 'kab aayenge?' wali calls khatam.",tools:["Twilio","n8n","track.html"],need:"Twilio"},
  {id:"D3",s:"field",st:"done",t:"Permit + 811 requests",kya:"Job Sold hote hi permit coordinator ko email: 811 ticket kab kholna hai (khudai se 2 se 14 din pehle, weekend/chutti nahi ginti), city permit ka kaam. Office job page par ticket, utilities aur permit number save karta hai; teeno ho jayein to job Ready to schedule.",kyun:"Khudai se pehle 811 qanoonan zaroori; system bhoolne nahi deta aur har subah yaad dilata hai.",tools:["n8n","Jobs","Gmail","Job page"],note:"Texas811 ka koi free API nahi; ticket haath se kholna hai, system waqt ka hisaab rakhta hai."},
@@ -518,7 +513,7 @@ const CH2 = [
   {w:"Hafta 2",h:"Insan wali ghaltiyan",p:"Phone test mein speech-to-text ne '412 Elm' ko '41 ERM' suna. Hal: booking se pehle address digit by digit read-back, owner ka sawal, email spell. Ek ek qadam per turn.",tag:"Ava prompt"},
   {w:"Hafta 2–3",h:"Paisa aur kaagaz",p:"Reminders, reschedule, photos, proposal page, follow-ups, reviews. Har workflow: banao → curl se test → browser test → publish → TASKS.md mein likho.",tag:"T10–T17"},
   {w:"Hafta 3",h:"Rukawatein jo sikhati hain",p:"Vapi MCP sirf OAuth se chala. n8n SDK helper functions nahi maanta. Drive credential ko HTTP node ki ijazat chahiye thi. Har rukawat TASKS mein note hui.",tag:"Lessons"},
-  {w:"Ab",h:"18 pier lag gaye",p:"23 mein se 18 automations live. Baqi 1 Stripe ke saath, 4 Twilio ke saath. Phir export, demo video, portfolio.",tag:"Roadmap"}
+  {w:"Ab",h:"19 pier lag gaye",p:"23 mein se 19 automations live. Baqi 4 Twilio ke saath. Workflows export ho chuke; phir demo video, portfolio.",tag:"Roadmap"}
 ];
 const chap = (id, arr) => document.getElementById(id).innerHTML = arr.map(c =>
   `<div class="chapter"><div class="when">${c.w}</div><div><h3>${c.h}</h3><p>${c.p}</p><span class="tag">${c.tag}</span></div></div>`).join("");
@@ -528,7 +523,7 @@ chap("ch1", CH1); chap("ch2", CH2);
 (() => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const el = document.getElementById("count-up"); let v = 0;
-  const tick = () => { v++; el.textContent = v; if (v < 18) setTimeout(tick, 90); };
+  const tick = () => { v++; el.textContent = v; if (v < 19) setTimeout(tick, 90); };
   el.textContent = "0"; setTimeout(tick, 350);
 })();
 </script>

@@ -1,0 +1,933 @@
+{
+  "name": "[C4] Sign & Deposit",
+  "nodes": [
+    {
+      "id": "48e2a567-1ec0-4b07-82db-3c78331c0ee1",
+      "name": "Sticky Note 48e2a567",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        800
+      ],
+      "parameters": {
+        "content": "## [C4] Sign & Deposit (no payment account)\n1. proposal.html posts abc/proposal-sign (proposalId, k, signerName, isOwner, agree). Checks key, status, full name, owner and e-sign consent. Makes the agreement PDF (Drive temp Doc to PDF, like E3) with name, time and IP. Proposal status Signed. PDF to the homeowner, office email with the deposit form link. B4 follow-ups stop at Signed.\n2. Office form /form/abc-deposit: proposal must be Signed and the amount must cover the deposit. Status Sold, new job id, POST abc/job-sold (D3 permits + 811), receipt email.\nOffice inbox = the address of the Gmail account, read at run time. Card payments: add Stripe or Square later with the client account.",
+        "color": 5,
+        "width": 640,
+        "height": 320
+      }
+    },
+    {
+      "id": "8b7f8725-f25e-4aad-8fe8-6bf6717fc69b",
+      "name": "Proposal Sign",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        100,
+        450
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "abc/proposal-sign",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "bcdeef63-f9cd-4e72-8d17-03a13f9753f2",
+      "name": "Find Proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.body.proposalId || '-') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "10dcd304-a21e-455c-840b-ae95c0b1ae98",
+      "name": "Office Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        450
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d3a9aa99-161a-447b-926d-77ba5dc5626e",
+      "name": "Check Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Click-to-sign for the practice project. Sample agreement text: a real company uses its own contract, reviewed by its lawyer.\nconst TZ = 'America/Chicago';\nconst OFFICE_EMAIL = $('Office Inbox').first().json.emailAddress;\nconst OFFICE_PHONE = '(214) 555-0142';\nconst DEPOSIT_FORM = 'https://pafekot783.app.n8n.cloud/form/abc-deposit';\nconst req = $('Proposal Sign').first().json;\nconst b = req.body || {};\nconst h = req.headers || {};\nconst fail = m => [{ json: { ok: false, message: m } }];\nconst row = $('Find Proposal').all().map(i => i.json).find(r => r && r.proposal_id === String(b.proposalId || ''));\nif (!row || !row.token || String(b.k || '') !== row.token) return fail('This proposal link is not valid. Please use the link from your email, or call us.');\nif (['Signed', 'Deposit Paid', 'Sold'].includes(row.status)) return fail('This proposal was already signed' + (row.signer_name ? ' by ' + row.signer_name : '') + '. Please call us at ' + OFFICE_PHONE + ' if something needs to change.');\nif (row.status === 'Declined') return fail('This proposal is closed. Please call us at ' + OFFICE_PHONE + ' for a new one.');\nconst signer = String(b.signerName || '').replace(/\\s+/g, ' ').trim().slice(0, 80);\nif (signer.length < 4 || !signer.includes(' ')) return fail('Please type your full name (first and last name) to sign.');\nif (String(b.isOwner) !== 'true') return fail('Only the property owner can sign. Please tick the owner box, or ask the owner to sign.');\nif (String(b.agree) !== 'true') return fail('Please tick the box to agree before signing.');\nconst esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst usd = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nlet items = []; try { items = JSON.parse(row.items_json || '[]'); } catch (e) {}\nconst total = Number(row.total) || items.reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.unit) || 0), 0);\nconst deposit = Number(row.deposit) || Math.round(total * (Number(row.deposit_pct) || 25)) / 100;\nconst now = DateTime.now().setZone(TZ);\nconst ip = String(h['x-forwarded-for'] || h['x-real-ip'] || '').split(',')[0].trim() || 'unknown';\nconst agent = String(h['user-agent'] || '').slice(0, 200);\nconst when = now.toFormat(\"LLLL d, yyyy 'at' h:mm a ZZZZ\");\nconst rows = items.map(i => '<tr><td>' + esc(i.name) + '</td><td style=\"text-align:right\">' + (Number(i.qty) || 0) + '</td><td style=\"text-align:right\">' + usd(i.unit) + '</td><td style=\"text-align:right\">' + usd((Number(i.qty) || 0) * (Number(i.unit) || 0)) + '</td></tr>').join('');\nconst html = '<html><head><meta charset=\"utf-8\"></head><body style=\"font-family:Arial,sans-serif;color:#1f2937;font-size:10.5pt\">'\n  + '<p style=\"font-size:11pt;color:#1d4ed8;letter-spacing:2px\">ABC FOUNDATION REPAIR · DALLAS, TEXAS</p>'\n  + '<h1 style=\"font-size:20pt\">Foundation Repair Agreement</h1>'\n  + '<p>Proposal <b>' + esc(row.proposal_id) + '</b><br>Owner: ' + esc(row.name) + '<br>Property: ' + esc(row.address) + '</p>'\n  + '<table border=\"1\" cellpadding=\"6\" style=\"border-collapse:collapse;width:100%\"><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Total</th></tr>' + rows\n  + '<tr><td colspan=\"3\"><b>Contract price</b></td><td style=\"text-align:right\"><b>' + usd(total) + '</b></td></tr>'\n  + '<tr><td colspan=\"3\">Deposit due to schedule (' + (Number(row.deposit_pct) || 25) + '%)</td><td style=\"text-align:right\">' + usd(deposit) + '</td></tr>'\n  + '<tr><td colspan=\"3\">Balance due when the work is complete</td><td style=\"text-align:right\">' + usd(total - deposit) + '</td></tr></table>'\n  + '<h3>Terms (sample)</h3><ol>'\n  + '<li>ABC Foundation Repair pulls the city permit and opens the Texas811 utility ticket before any digging.</li>'\n  + '<li>The job is scheduled after the deposit is received and the permit and utility marks are cleared.</li>'\n  + '<li>Piers carry the lifetime transferable warranty, issued as a numbered certificate after final payment.</li>'\n  + '<li>The owner keeps access to the work area clear and leaves utility flags and paint marks in place.</li></ol>'\n  + '<h3>Electronic signature</h3>'\n  + '<p>The owner agreed to sign electronically, confirmed they own the property, and typed their name as their signature.</p>'\n  + '<table border=\"1\" cellpadding=\"6\" style=\"border-collapse:collapse;width:100%\">'\n  + '<tr><td style=\"width:30%\">Signed by</td><td style=\"font-family:Georgia,serif;font-size:14pt\"><i>' + esc(signer) + '</i></td></tr>'\n  + '<tr><td>Date and time</td><td>' + esc(when) + '</td></tr><tr><td>IP address</td><td>' + esc(ip) + '</td></tr>'\n  + '<tr><td>Signed on</td><td>Private proposal page link emailed to the owner</td></tr></table>'\n  + '<p style=\"font-size:8pt;color:#6b7280;margin-top:24px\">Practice project sample. A real company replaces this text with its own contract.</p></body></html>';\nconst boundary = 'abcAgreementBoundary9q2w';\nconst meta = JSON.stringify({ name: 'TEMP agreement ' + row.proposal_id, mimeType: 'application/vnd.google-apps.document' });\nconst NL = String.fromCharCode(13, 10);\nconst multipart = '--' + boundary + NL + 'Content-Type: application/json; charset=UTF-8' + NL + NL + meta\n  + NL + '--' + boundary + NL + 'Content-Type: text/html; charset=UTF-8' + NL + NL + html + NL + '--' + boundary + '--';\nconst sendTo = String(row.sent_to || '').includes('@') ? row.sent_to : OFFICE_EMAIL;\nconst first = esc(String(row.name || 'there').split(' ')[0]);\nconst custHtml = '<p>Hi ' + first + ',</p><p>Thank you for signing proposal <b>' + esc(row.proposal_id) + '</b>. Your signed agreement is attached as a PDF.</p>'\n  + '<p><b>Next step: the deposit of ' + usd(deposit) + '</b> to schedule your repair. You can pay by:</p><ul>'\n  + '<li>Check payable to ABC Foundation Repair (give it to your estimator or mail it to the office), or</li>'\n  + '<li>Card over the phone: call ' + OFFICE_PHONE + '.</li></ul>'\n  + '<p>As soon as the deposit is in, we pull the city permit and open the Texas811 utility ticket, then email you your job date.</p><p>ABC Foundation Repair</p>';\nconst officeHtml = '<p><b>' + esc(signer) + '</b> signed proposal <b>' + esc(row.proposal_id) + '</b> (' + esc(row.address) + ', ' + esc(row.phone) + ').</p>'\n  + '<p>Total ' + usd(total) + ', deposit due ' + usd(deposit) + '. Signed ' + esc(when) + ' from IP ' + esc(ip) + '.</p>'\n  + '<p>When the deposit arrives, record it here: <a href=\"' + DEPOSIT_FORM + '\">Deposit received form</a>. That moves the job to permits + 811 (D3).</p>';\nreturn [{ json: { ok: true,\n  proposal_id: row.proposal_id, signer, ip, agent, signed_at: now.toISO({ suppressMilliseconds: true }),\n  total, deposit, boundary, multipart,\n  pdf_name: 'ABC Agreement ' + row.proposal_id + ' - ' + String(row.name || 'Owner').replace(/[\\\\/:*?\"<>|]/g, '') + '.pdf',\n  send_to: sendTo, office_email: OFFICE_EMAIL,\n  cust_subject: 'Your signed agreement ' + row.proposal_id + ' and next step', cust_html: custHtml,\n  office_subject: 'Signed: ' + row.proposal_id + ' - ' + (row.name || '') + ' (deposit ' + usd(deposit) + ' due)', office_html: officeHtml,\n  message: 'Thank you, ' + signer.split(' ')[0] + '! Your agreement is signed. We emailed you a PDF copy and how to pay the ' + usd(deposit) + ' deposit.'\n} }];"
+      }
+    },
+    {
+      "id": "2b451722-71f7-4fee-be8d-db0807ff2454",
+      "name": "Signature OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "669a7130-7639-44ba-98f1-82174a0f213f",
+      "name": "Create Temp Doc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ 'multipart/related; boundary=' + $json.boundary }}",
+        "body": "={{ $json.multipart }}",
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "0ae5874b-345d-422c-b3c1-ae45484ee3b3",
+      "name": "Export PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $json.id + '/export?mimeType=application/pdf' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "74d7d08c-59b0-4f10-ba37-020816eeef77",
+      "name": "Name PDF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        450
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c = $('Check Signature').first().json;\nconst item = $input.first();\nitem.binary.data.fileName = c.pdf_name;\nitem.binary.data.mimeType = 'application/pdf';\nitem.json = { temp_doc_id: $('Create Temp Doc').first().json.id };\nreturn [item];"
+      }
+    },
+    {
+      "id": "3492ccbf-4ee4-47a3-93cf-35cc9559948c",
+      "name": "Save PDF to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1700,
+        450
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $('Check Signature').first().json.pdf_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "c0f01c62-02bb-4798-b6c7-cfb27d2f4a12",
+      "name": "Save Signature",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1900,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Signature').first().json.proposal_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "Signed",
+            "signer_name": "={{ $('Check Signature').first().json.signer }}",
+            "signed_at": "={{ $('Check Signature').first().json.signed_at }}",
+            "signer_ip": "={{ $('Check Signature').first().json.ip }}",
+            "signer_agent": "={{ $('Check Signature').first().json.agent }}",
+            "signed_pdf_url": "={{ $('Save PDF to Drive').first().json.webViewLink || ('https://drive.google.com/file/d/' + $('Save PDF to Drive').first().json.id + '/view') }}",
+            "last_action": "Signed",
+            "last_action_at": "={{ $('Check Signature').first().json.signed_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "cadf3692-f79c-495f-a1bb-697acb6cba05",
+      "name": "Reply Signed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2100,
+        450
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, message: $('Check Signature').first().json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "03b8fed5-bd67-45e0-a359-fb6ac02c7d39",
+      "name": "Delete Temp Doc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2300,
+        450
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $('Create Temp Doc').first().json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "xifC4T96lQ925PlK",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "6e6dc014-da23-4203-b00e-381834e251a7",
+      "name": "Email Office Signed",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2500,
+        450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Signature').first().json.office_email }}",
+        "subject": "={{ $('Check Signature').first().json.office_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Check Signature').first().json.office_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Office Bot"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "b46e9520-64ad-428b-8e2c-29cb9f7fcfcd",
+      "name": "Reply Sign Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, message: $json.message }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d92c3466-7a83-4b6e-a84d-138f07a4c2f1",
+      "name": "Email Signed Copy",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1700,
+        600
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Signature').first().json.send_to }}",
+        "subject": "={{ $('Check Signature').first().json.cust_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Check Signature').first().json.cust_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair",
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "f8872947-c67e-45b2-a5ce-ddb8bf12f236",
+      "name": "Deposit Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        100,
+        600
+      ],
+      "parameters": {
+        "authentication": "none",
+        "formTitle": "Deposit received",
+        "formDescription": "For the ABC office. Records the deposit for a signed proposal, creates the job and starts permits + Texas811 (D3). The homeowner gets an email.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Proposal ID",
+              "fieldName": "proposal_id",
+              "fieldType": "text",
+              "placeholder": "P-261129-ABCD",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Deposit amount ($)",
+              "fieldName": "amount",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Paid by",
+              "fieldName": "method",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Check"
+                  },
+                  {
+                    "option": "Card by phone"
+                  },
+                  {
+                    "option": "Bank transfer"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Planned dig date (optional)",
+              "fieldName": "dig_date",
+              "fieldType": "date"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "abc-deposit",
+          "buttonLabel": "Record deposit",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Got it. If the proposal is signed and the amount covers the deposit, the job is created and permits + 811 start (you get the permit email). If not, the office gets an email saying what to fix."
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "8e41563a-d343-4e4e-8b8d-faf454b49a7a",
+      "name": "Find Signed Proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ String($json.proposal_id || $json['Proposal ID'] || '-').trim().toUpperCase() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "20b3e67e-190f-47e6-9880-810c3c92b26a",
+      "name": "Office Inbox (deposit)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f7a3bc69-f026-41a8-9b9d-c7a398b789b6",
+      "name": "Check Deposit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TZ = 'America/Chicago';\nconst OFFICE_EMAIL = $('Office Inbox (deposit)').first().json.emailAddress;\nconst f = $('Deposit Form').first().json;\nconst pick = (n, l) => (f[n] !== undefined ? f[n] : f[l]);\nconst id = String(pick('proposal_id', 'Proposal ID') || '').trim().toUpperCase();\nconst fail = m => [{ json: { ok: false, office_email: OFFICE_EMAIL, proposal_id: id, message: m } }];\nconst row = $('Find Signed Proposal').all().map(i => i.json).find(r => r && r.proposal_id === id);\nif (!row) return fail('Proposal ' + id + ' was not found. Check the ID (it starts with P-) and submit the form again.');\nif (['Deposit Paid', 'Sold'].includes(row.status) || row.deposit_paid_at) return fail('Proposal ' + id + ' already has a deposit recorded (' + (row.deposit_paid_at || '') + ', job ' + (row.job_id || '?') + '). Nothing new was done.');\nif (row.status !== 'Signed') return fail('Proposal ' + id + ' is not signed yet (status \"' + (row.status || 'empty') + '\"). The homeowner signs on the proposal page first.');\nconst amount = Math.round(Number(pick('amount', 'Deposit amount ($)')) * 100) / 100;\nconst due = Number(row.deposit) || 0;\nif (!(amount > 0)) return fail('Enter the deposit amount for ' + id + '.');\nif (due && amount + 0.009 < due) return fail('The amount $' + amount + ' for ' + id + ' is less than the deposit due ($' + due + '). Record it when the full deposit is in.');\nconst method = String(pick('method', 'Paid by') || '').trim();\nconst dig = String(pick('dig_date', 'Planned dig date (optional)') || '').slice(0, 10);\nlet items = []; try { items = JSON.parse(row.items_json || '[]'); } catch (e) {}\nconst piers = items.filter(i => /pier/i.test(i.name || '')).reduce((a, i) => a + (Number(i.qty) || 0), 0);\nconst workDone = items.filter(i => (Number(i.qty) || 0) * (Number(i.unit) || 0) > 0).map(i => i.qty + ' x ' + i.name).join(', ');\nconst now = DateTime.now().setZone(TZ);\nconst a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\nlet r4 = ''; for (let i = 0; i < 4; i++) r4 += a[Math.floor(Math.random() * a.length)];\nconst jobId = 'J-' + now.toFormat('yyLLdd') + '-' + r4;\nconst esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hasEmail = String(row.sent_to || '').includes('@');\nconst custHtml = '<p>Hi ' + esc(String(row.name || 'there').split(' ')[0]) + ',</p><p>We received your deposit of <b>$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2 }) + '</b> (' + esc(method) + ') for proposal ' + esc(id) + '. Thank you!</p>'\n  + '<p>What happens next:</p><ol><li>We apply for the city permit.</li><li>We open a Texas811 ticket so the utility companies mark their lines (they need at least 2 business days).</li><li>We email you your repair date as soon as both are cleared.</li></ol>'\n  + '<p>Your job number is <b>' + jobId + '</b>.</p><p>ABC Foundation Repair</p>';\nreturn [{ json: { ok: true, proposal_id: id, job_id: jobId, amount, method, paid_at: now.toISO({ suppressMilliseconds: true }),\n  job: { jobId, proposalId: id, appointmentId: row.appointment_id || '', name: row.name || '', phone: row.phone || '', email: hasEmail ? row.sent_to : '',\n    address: row.address || '', plannedDigDate: dig, workDone, piers: piers || '', isTest: row.is_test === true },\n  send_to: hasEmail ? row.sent_to : OFFICE_EMAIL, office_email: OFFICE_EMAIL,\n  cust_subject: 'Deposit received - job ' + jobId, cust_html: custHtml } }];"
+      }
+    },
+    {
+      "id": "23d9fcf8-234f-478e-8600-d4f3b8c37154",
+      "name": "Deposit OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5b8f71a9-7cde-4275-b7d0-71d95d77762e",
+      "name": "Save Deposit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7eT2xmOD80auUUjF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check Deposit').first().json.proposal_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "Sold",
+            "deposit_paid_at": "={{ $('Check Deposit').first().json.paid_at }}",
+            "deposit_amount": "={{ $('Check Deposit').first().json.amount }}",
+            "deposit_method": "={{ $('Check Deposit').first().json.method }}",
+            "job_id": "={{ $('Check Deposit').first().json.job_id }}",
+            "last_action": "Deposit received",
+            "last_action_at": "={{ $('Check Deposit').first().json.paid_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "f74457ce-221f-4e5e-b505-f46b96e2af63",
+      "name": "Start Permits (D3)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://pafekot783.app.n8n.cloud/webhook/abc/job-sold",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Check Deposit').first().json.job) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "891c8c69-06c9-48ac-84e6-56c57a26ac77",
+      "name": "Email Deposit Receipt",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1500,
+        600
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Check Deposit').first().json.send_to }}",
+        "subject": "={{ $('Check Deposit').first().json.cust_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Check Deposit').first().json.cust_html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Foundation Repair",
+          "bccList": "={{ $('Check Deposit').first().json.office_email }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "a5b7e3c4-269d-4b19-8f17-7dc3264920fb",
+      "name": "Email Office Deposit Error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        750
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.office_email }}",
+        "subject": "={{ 'Deposit NOT recorded for ' + ($json.proposal_id || 'unknown proposal') }}",
+        "emailType": "text",
+        "message": "={{ 'The deposit form was submitted but nothing was saved. Reason: ' + $json.message }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "ABC Office Bot"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4o9cirgVP5MZ3h8B",
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    }
+  ],
+  "connections": {
+    "Proposal Sign": {
+      "main": [
+        [
+          {
+            "node": "Find Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Proposal": {
+      "main": [
+        [
+          {
+            "node": "Office Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Inbox": {
+      "main": [
+        [
+          {
+            "node": "Check Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Signature": {
+      "main": [
+        [
+          {
+            "node": "Signature OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature OK?": {
+      "main": [
+        [
+          {
+            "node": "Create Temp Doc",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Sign Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Temp Doc": {
+      "main": [
+        [
+          {
+            "node": "Export PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export PDF": {
+      "main": [
+        [
+          {
+            "node": "Name PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Name PDF": {
+      "main": [
+        [
+          {
+            "node": "Save PDF to Drive",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Signed Copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save PDF to Drive": {
+      "main": [
+        [
+          {
+            "node": "Save Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Signature": {
+      "main": [
+        [
+          {
+            "node": "Reply Signed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Signed": {
+      "main": [
+        [
+          {
+            "node": "Delete Temp Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Temp Doc": {
+      "main": [
+        [
+          {
+            "node": "Email Office Signed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deposit Form": {
+      "main": [
+        [
+          {
+            "node": "Find Signed Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Signed Proposal": {
+      "main": [
+        [
+          {
+            "node": "Office Inbox (deposit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Inbox (deposit)": {
+      "main": [
+        [
+          {
+            "node": "Check Deposit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Deposit": {
+      "main": [
+        [
+          {
+            "node": "Deposit OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deposit OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Deposit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Office Deposit Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Deposit": {
+      "main": [
+        [
+          {
+            "node": "Start Permits (D3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Permits (D3)": {
+      "main": [
+        [
+          {
+            "node": "Email Deposit Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago"
+  },
+  "pinData": {},
+  "meta": {
+    "exportedFrom": "pafekot783.app.n8n.cloud",
+    "exportedAt": "2026-12-01"
+  }
+}

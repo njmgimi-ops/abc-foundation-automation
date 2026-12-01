@@ -8,11 +8,11 @@
 <body>
 <header id="site-header"></header>
 <!--
-  Automation C3/C4 + B5.
+  Automation C3/C4 + B5. C4: the sign form posts abc/proposal-sign; n8n [C4] Sign & Deposit makes the signed PDF.
   Live: n8n [C3] Create Proposal emails a private link  proposal.html?id=P-261129-ABCD&k=<key>
         and this page loads the proposal from n8n (GET abc/proposal-data). Wrong key = nothing shown.
   Demo (no k): everything comes from the URL, e.g.
-  proposal.html?id=P-3301&name=Daniel%20Kim&addr=412%20Elm%20St&items=Steel%20piers|12|595;Drainage%20correction|1|1310&deposit=25&sign=<DocuSeal URL>&pay=<Stripe Payment Link>
+  proposal.html?id=P-3301&name=Daniel%20Kim&addr=412%20Elm%20St&items=Steel%20piers|12|595;Drainage%20correction|1|1310&deposit=25
   items = name|qty|unitPrice separated by ';'
 -->
 <div class="page-head"><div class="container">
@@ -34,18 +34,25 @@
     <p class="note">Includes permit fee, 811 utility locate, cleanup and the lifetime transferable warranty on piers.</p>
   </div>
   <div>
-    <div class="card">
+    <div class="card" id="go-card">
       <h3>Ready to go?</h3>
       <ol>
-        <li><strong>Sign</strong> the agreement (DocuSeal)</li>
-        <li><strong>Pay the deposit</strong> (Stripe secure checkout)</li>
-        <li>We pull permits and open the Texas811 ticket, then text you your job date</li>
+        <li><strong>Sign</strong> the agreement below (you get a PDF copy by email)</li>
+        <li><strong>Pay the deposit</strong> by check or by card over the phone</li>
+        <li>We pull permits and open the Texas811 ticket, then email you your job date</li>
       </ol>
-      <div class="btn-row">
-        <a class="btn btn-primary" id="sign" target="_blank" rel="noopener">✍️ Review &amp; sign</a>
-        <a class="btn btn-dark" id="pay" target="_blank" rel="noopener">💳 Pay deposit</a>
+      <form id="sign-form">
+        <label>Your full name (this is your signature)</label>
+        <input name="signerName" autocomplete="name" required minlength="4" placeholder="First and last name">
+        <label class="consent"><input type="checkbox" name="isOwner" value="true" required><span>I own this property.</span></label>
+        <label class="consent"><input type="checkbox" name="agree" value="true" required><span>I agree to this proposal and to sign electronically. My typed name is my signature.</span></label>
+        <button class="btn btn-primary" type="submit" style="margin-top:10px">✍️ Sign agreement</button>
+        <div class="form-msg" id="sign-msg" role="status"></div>
+      </form>
+      <div id="signed-box" hidden>
+        <p id="signed-text"></p>
+        <p class="note">Card payments: call <a id="call-office"></a>. Checks payable to ABC Foundation Repair.</p>
       </div>
-      <p class="note" id="links-note"></p>
     </div>
     <div class="card" style="margin-top:16px">
       <h3>Not ready yet?</h3>
@@ -62,9 +69,17 @@
 <script src="assets/config.js"></script><script src="assets/app.js"></script>
 <script>
   const fmt = n => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
-  const safe = u => /^https:\/\//.test(u || "") ? u : "";   // only allow https links
   const $ = id => document.getElementById(id);
-  const signBtn = $("sign"), payBtn = $("pay"), msg = $("msg");
+  const msg = $("msg");
+  $("call-office").href = "tel:" + window.ABC_CONFIG.BUSINESS.phoneE164;
+  $("call-office").textContent = window.ABC_CONFIG.BUSINESS.phoneDisplay;
+  function showSigned(status, dep) {
+    $("sign-form").hidden = true;
+    $("signed-box").hidden = false;
+    $("signed-text").innerHTML = status === "Sold"
+      ? "✅ <strong>Signed and deposit received.</strong> We are pulling the permit and opening the Texas811 ticket. You will get an email with your repair date."
+      : "✅ <strong>Agreement signed.</strong> Next step: the deposit of <strong>" + fmt(dep) + "</strong>. Your signed PDF and how to pay are in your email.";
+  }
   const key = ABC.qs("k");
   let base = null;
 
@@ -81,12 +96,7 @@
     $("dpct").textContent = p.deposit_pct;
     $("deposit").textContent = fmt(dep);
     if (p.notes) { $("pnotes").hidden = false; $("pnotes").textContent = "Inspector notes: " + p.notes; }
-    const sign = safe(p.sign_url), pay = safe(p.pay_url);
-    if (sign) signBtn.href = sign; else signBtn.removeAttribute("href");
-    if (pay) payBtn.href = pay; else payBtn.removeAttribute("href");
-    if (!sign || !pay) $("links-note").textContent = key
-      ? "Your estimator will send the signing and deposit links shortly."
-      : "Demo: n8n adds the real DocuSeal and Stripe links to this page's URL (?sign=…&pay=…).";
+    if (["Signed", "Deposit Paid", "Sold"].includes(p.status)) showSigned(p.status, dep);
     base = { proposalId: p.id, k: key, name: p.name, amount: total, deposit: dep };
   }
 
@@ -101,7 +111,7 @@
       const items = ABC.qs("items", "Steel push piers|12|595;Drainage correction|1|1310;Permit & engineering|1|0")
         .split(";").map(s => { const [n, q, u] = s.split("|"); return { name: n, qty: +q || 1, unit: +u || 0 }; });
       render({ id: ABC.qs("id", "P-DEMO"), name: ABC.qs("name", "Homeowner"), address: ABC.qs("addr", ""), items,
-               deposit_pct: +ABC.qs("deposit", "25"), deposit: null, sign_url: ABC.qs("sign"), pay_url: ABC.qs("pay") });
+               deposit_pct: +ABC.qs("deposit", "25"), deposit: null });
       return;
     }
     $("ptitle").textContent = "Loading your proposal…";
@@ -123,8 +133,20 @@
     return ok;
   }
 
-  signBtn.addEventListener("click", () => base && ABC.send("proposal", { ...base, action: "sign_clicked" }));
-  payBtn.addEventListener("click", () => base && ABC.send("proposal", { ...base, action: "pay_clicked" }));
+  $("sign-form").addEventListener("submit", async ev => {   // [C4] click-to-sign
+    ev.preventDefault();
+    if (!base) return;
+    const f = ev.target, sm = $("sign-msg"), btn = f.querySelector("button");
+    if (!key) { sm.textContent = "Demo page: signing works on the private link from the proposal email."; sm.className = "form-msg err"; return; }
+    const data = { proposalId: base.proposalId, k: key, signerName: f.signerName.value.trim(),
+      isOwner: f.isOwner.checked ? "true" : "false", agree: f.agree.checked ? "true" : "false" };
+    btn.disabled = true; sm.textContent = "Signing… (this takes a few seconds)"; sm.className = "form-msg";
+    const r = await ABC.send("proposalSign", data);
+    btn.disabled = false;
+    const d = r && r.data && typeof r.data === "object" ? r.data : null;
+    if (d && d.ok) { showSigned("Signed", base.deposit); $("signed-text").innerHTML = "✅ " + ABC.escapeHtml(d.message); }
+    else { sm.textContent = "⚠️ " + ((d && d.message) || "Could not sign. Please try again or call us."); sm.className = "form-msg err"; }
+  });
   $("fin").onclick = async () => {
     if (!base) return;
     const r = await ABC.send("financing", { ...base, preferredContact: "sms" });
